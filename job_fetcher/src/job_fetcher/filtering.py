@@ -17,7 +17,9 @@ def match_posting(company: CompanyConfig, posting: JobPosting) -> FilterResult:
         keyword for keyword in company.keywords if keyword.casefold() in searchable_text
     ]
 
-    if company.keyword_match == "all":
+    if not company.keywords:
+        matched = True
+    elif company.keyword_match == "all":
         matched = len(matched_keywords) == len(company.keywords)
     else:
         matched = bool(matched_keywords)

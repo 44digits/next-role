@@ -5,14 +5,14 @@ from job_fetcher.filtering import match_posting
 from job_fetcher.models import JobPosting
 
 
-def make_company(*, keyword_match="any"):
+def make_company(*, keyword_match="any", keywords=("python", "django")):
     return parse_config(
         {
             "companies": [
                 {
                     "name": "Acme",
                     "links": [{"label": "Website", "url": "https://acme.example"}],
-                    "keywords": ["python", "django"],
+                    "keywords": list(keywords),
                     "keyword_match": keyword_match,
                     "locations": ["Remote"],
                     "sites": [{"adapter": "test", "url": "https://jobs.example"}],
@@ -49,6 +49,33 @@ class FilteringTests(unittest.TestCase):
 
         self.assertFalse(result.accepted)
         self.assertEqual(result.reason, "keywords")
+
+    def test_no_keywords_accepts_any_posting(self):
+        for keyword_match in ("any", "all"):
+            with self.subTest(keyword_match=keyword_match):
+                result = match_posting(
+                    make_company(keyword_match=keyword_match, keywords=()),
+                    JobPosting(
+                        title="Office Manager",
+                        url="https://jobs.example/1",
+                        location="Remote",
+                    ),
+                )
+
+                self.assertTrue(result.accepted)
+
+    def test_no_keywords_still_applies_location_filter(self):
+        result = match_posting(
+            make_company(keywords=()),
+            JobPosting(
+                title="Office Manager",
+                url="https://jobs.example/1",
+                location="New York",
+            ),
+        )
+
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.reason, "location")
 
     def test_known_location_mismatch_is_skipped(self):
         result = match_posting(

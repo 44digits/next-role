@@ -66,7 +66,7 @@ def _parse_company(value: Any, path: str) -> CompanyConfig:
     _check_keys(
         company,
         {"name", "links", "keywords", "keyword_match", "locations", "sites"},
-        {"name", "links", "keywords", "sites"},
+        {"name", "links", "sites"},
         path,
     )
 
@@ -78,7 +78,10 @@ def _parse_company(value: Any, path: str) -> CompanyConfig:
         for index, link in enumerate(links_value)
     )
 
-    keywords = _string_array(company["keywords"], f"{path}.keywords", non_empty=True)
+    # No keywords (omitted or []) means every posting passes the keyword check.
+    keywords = _string_array(
+        company.get("keywords", []), f"{path}.keywords", non_empty=False
+    )
     keyword_match = company.get("keyword_match", "any")
     if not isinstance(keyword_match, str) or keyword_match not in {"any", "all"}:
         raise ConfigurationError(f"{path}.keyword_match must be 'any' or 'all'.")

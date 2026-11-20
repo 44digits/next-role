@@ -38,6 +38,19 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(company.sites[0].search_inputs, {"country": "US"})
         self.assertEqual(company.sites[0].max_pages, 100)
 
+    def test_keywords_may_be_omitted_or_empty(self):
+        for keywords in (None, []):
+            with self.subTest(keywords=keywords):
+                payload = valid_config()
+                if keywords is None:
+                    del payload["companies"][0]["keywords"]
+                else:
+                    payload["companies"][0]["keywords"] = keywords
+
+                company = parse_config(payload).companies[0]
+
+                self.assertEqual(company.keywords, ())
+
     def test_search_inputs_may_be_omitted(self):
         payload = valid_config()
         del payload["companies"][0]["sites"][0]["search_inputs"]

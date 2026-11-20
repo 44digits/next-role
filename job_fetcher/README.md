@@ -8,9 +8,10 @@ scheduler.
 
 ## Configuration
 
-Each company entry requires its name, one or more company links, keywords, and
-one or more sites. Keywords use case-insensitive substring matching against a
-posting's title and description. Set `keyword_match` to `any` or `all` per
+Each company entry requires its name, one or more company links, and one or
+more sites. Keywords are optional and use case-insensitive substring matching
+against a posting's title and description; omit them (or use `[]`) to accept
+every posting the adapter returns. Set `keyword_match` to `any` or `all` per
 company. `locations` is optional; when configured, known non-matching locations
 are skipped, while an unknown posting location is included and logged.
 
