@@ -89,8 +89,11 @@ Implement `SiteAdapter.fetch_page(site, cursor)` in a Python module under
 `adapters/`, then register it with the module's `register(registry)` function.
 Prefer a site's documented public API/feed; otherwise implement site-specific
 HTML retrieval and parsing. Adapters should raise `SiteScrapeError` for request
-or parsing failures. Do not bypass login, anti-bot controls, site terms, robots
-guidance, or rate limits.
+or parsing failures. For job boards that list many employers, an adapter may
+set `JobPosting.company` to the posting's hiring organization; the job-import
+client then sends that name instead of the configured company name (the
+configured company links are still sent). Do not bypass login, anti-bot
+controls, site terms, robots guidance, or rate limits.
 
 See [example.md](./example.md) for a generic JSON-feed adapter, its registration,
 and matching configuration and response examples.

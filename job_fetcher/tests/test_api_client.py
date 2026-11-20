@@ -79,6 +79,32 @@ class APIClientTests(unittest.TestCase):
         self.assertTrue(result.created)
         self.assertEqual(result.job_id, 42)
 
+    def test_posting_company_overrides_configured_company_name(self):
+        requests = []
+
+        def opener(request, timeout):
+            requests.append(request)
+            return FakeResponse(201, {"id": 7, "created": True, "status": "found"})
+
+        client = JobImportClient(
+            "https://tracker.example", "secret-token", opener=opener
+        )
+        client.submit(
+            company_config(),
+            JobPosting(
+                title="GIS Analyst",
+                url="https://jobs.example/7",
+                company="City of San Diego",
+            ),
+        )
+
+        payload = json.loads(requests[0].data)
+        self.assertEqual(payload["company"]["name"], "City of San Diego")
+        self.assertEqual(
+            payload["company"]["links"],
+            [{"label": "Website", "url": "https://acme.example"}],
+        )
+
     def test_retries_server_errors_with_bounded_backoff(self):
         calls = []
         waits = []

@@ -7,6 +7,9 @@ class JobPosting:
     url: str
     description: str = ""
     location: str | None = None
+    # Hiring organization when the site lists several employers; overrides the
+    # configured company name on import.
+    company: str | None = None
 
 
 @dataclass(frozen=True)

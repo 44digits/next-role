@@ -71,7 +71,7 @@ class JobImportClient:
     def submit(self, company: CompanyConfig, posting: JobPosting) -> ImportResult:
         payload = {
             "company": {
-                "name": company.name,
+                "name": (posting.company or "").strip() or company.name,
                 "links": [
                     {"label": link.label, "url": link.url} for link in company.links
                 ],
