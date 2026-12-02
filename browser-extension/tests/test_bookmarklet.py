@@ -1,7 +1,7 @@
 """End-to-end tests for the built bookmarklet, run in headless Chromium.
 
 Run from browser-extension/:
-    python3 -m unittest discover -s tests
+    uv run python -m unittest discover -s tests
 
 Each test serves a fixture page over local HTTP, appends the built
 bookmarklet (decoded from its javascript: URL, so the real artifact is
@@ -31,8 +31,10 @@ import build_bookmarklet  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ORIGIN = "https://next-role.test"
-CHROMIUM = os.environ.get("CHROMIUM") or shutil.which("chromium") or shutil.which(
-    "google-chrome"
+CHROMIUM = (
+    os.environ.get("CHROMIUM")
+    or shutil.which("chromium")
+    or shutil.which("google-chrome")
 )
 
 STUBS = """<script>
@@ -112,7 +114,9 @@ class BookmarkletTests(unittest.TestCase):
             timeout=60,
         )
         match = re.search(r'<pre id="nextrole-result">(.*?)</pre>', result.stdout, re.S)
-        self.assertIsNotNone(match, f"No result in page output:\n{result.stderr[-2000:]}")
+        self.assertIsNotNone(
+            match, f"No result in page output:\n{result.stderr[-2000:]}"
+        )
         calls = json.loads(html.unescape(match.group(1)))
         self.assertEqual(calls["errors"], [])
         return calls, page_url
@@ -172,11 +176,15 @@ class BookmarkletTests(unittest.TestCase):
     def test_hash_route_is_kept(self):
         calls, _ = self.run_page("plain.html", "?utm_campaign=z#/jobs/42")
         params = self.import_params(calls)
-        self.assertTrue(params["url"].endswith("/test_hash_route_is_kept-plain.html#/jobs/42"))
+        self.assertTrue(
+            params["url"].endswith("/test_hash_route_is_kept-plain.html#/jobs/42")
+        )
 
     def test_blocked_popup_falls_back_then_alerts(self):
         calls, _ = self.run_page("plain.html", setup=BLOCK_POPUPS)
-        self.assertEqual([call[1] for call in calls["open"]], ["next-role-import", "_blank"])
+        self.assertEqual(
+            [call[1] for call in calls["open"]], ["next-role-import", "_blank"]
+        )
         self.assertEqual(len(calls["alert"]), 1)
         self.assertIn("Allow pop-ups", calls["alert"][0])
 
@@ -190,8 +198,17 @@ class BuildTests(unittest.TestCase):
         self.assertIn(json.dumps("http://localhost:8000"), unquote(url))
 
     def test_rejects_bad_origins(self):
-        for origin in ("ftp://example.com", "localhost:8000", "https://x.example/app", "https://x.example/?a=1"):
-            with self.subTest(origin=origin), self.assertRaises(build_bookmarklet.BuildError):
+        origins = (
+            "ftp://example.com",
+            "localhost:8000",
+            "https://x.example/app",
+            "https://x.example/?a=1",
+        )
+        for origin in origins:
+            with (
+                self.subTest(origin=origin),
+                self.assertRaises(build_bookmarklet.BuildError),
+            ):
                 build_bookmarklet.build_url(origin)
 
     def test_rejects_line_comments(self):

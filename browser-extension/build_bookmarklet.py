@@ -1,7 +1,7 @@
 """Build the next-role bookmarklet as a javascript: URL.
 
 Usage:
-    python3 build_bookmarklet.py [--origin https://next-role.example] [--out dist]
+    uv run python build_bookmarklet.py [--origin https://next-role.example] [--out dist]
 
 The origin defaults to $NEXT_ROLE_ORIGIN, then http://localhost:8000. Outputs:
     dist/bookmarklet.txt  the javascript: URL, to paste into a bookmark
@@ -50,7 +50,8 @@ def compact_source(source):
     if "//" in code:
         line = next(line for line in code.splitlines() if "//" in line)
         raise BuildError(
-            f"Source contains '//', which breaks once newlines are removed: {line.strip()}"
+            "Source contains '//', which breaks once newlines are removed: "
+            f"{line.strip()}"
         )
     lines = (line.strip() for line in code.splitlines())
     return " ".join(line for line in lines if line)
@@ -77,7 +78,8 @@ def install_page(url, origin):
 <meta charset="utf-8">
 <title>next-role bookmarklet</title>
 <style>
-  body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }}
+  body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 40rem;
+    margin: 3rem auto; padding: 0 1rem; }}
   a.bookmarklet {{ display: inline-block; padding: .5rem 1rem; border-radius: .5rem;
     background: #1f6feb; color: #fff; text-decoration: none; font-weight: 600; }}
   code {{ background: #eee; padding: .1rem .3rem; border-radius: .25rem; }}

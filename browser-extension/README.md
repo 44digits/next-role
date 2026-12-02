@@ -30,10 +30,19 @@ deleted posting can't be imported again until its entry is removed under
 You only need a standalone build to install the bookmarklet without opening
 next-role first.
 
-The build uses only the Python standard library:
+The build uses only the Python standard library. This folder is its own uv
+project, with its environment in `browser-extension/.venv`. Run these commands
+from `browser-extension/`; `uv run` creates the environment on first use, or
+create it with:
 
 ```sh
-python3 build_bookmarklet.py --origin https://your-next-role.example
+uv sync
+```
+
+Then build:
+
+```sh
+uv run python build_bookmarklet.py --origin https://your-next-role.example
 ```
 
 Without `--origin`, the build uses `$NEXT_ROLE_ORIGIN`, then
@@ -89,7 +98,7 @@ They run the built bookmarklet in headless Chromium with `window.open` stubbed,
 and check the import URL it would open:
 
 ```sh
-python3 -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```
 
 Set `CHROMIUM` to use a different browser binary. The browser tests are
