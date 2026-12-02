@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Q, Subquery
 from django.db.models.functions import TruncWeek
 from django.http import FileResponse
@@ -21,8 +22,10 @@ from .forms import (
     InteractionForm,
     JobDocumentUploadForm,
     JobForm,
+    JobImportForm,
     JobLinkForm,
 )
+from .importing import POSTING_LABEL, find_posting, import_job
 from .models import (
     Company,
     CompanyLink,
@@ -33,6 +36,7 @@ from .models import (
     JobLink,
     JobStatusHistory,
 )
+from .posting_urls import normalize_posting_url
 
 
 @login_required
@@ -81,6 +85,93 @@ def job_create(request):
         messages.success(request, "Job added.")
         return redirect("job_detail", pk=job.pk)
     return render(request, "tracker/form_page.html", {"form": form, "title": "Add job"})
+
+
+IMPORT_QUERY_FIELDS = {
+    "title": "title",
+    "url": "posting_url",
+    "company": "company",
+    "company_url": "company_url",
+}
+
+
+@login_required
+def job_import(request):
+    """Prefilled job import page, opened by the bookmarklet in a popup."""
+    known = None
+    if request.method == "POST":
+        form = JobImportForm(request.POST, request.FILES)
+        if form.is_valid():
+            data = form.cleaned_data
+            with transaction.atomic():
+                result = import_job(
+                    company_name=data["company"],
+                    company_links=(
+                        [{"label": "Website", "url": data["company_url"]}]
+                        if data["company_url"]
+                        else []
+                    ),
+                    title=data["title"],
+                    job_links=[{"label": POSTING_LABEL, "url": data["posting_url"]}],
+                    notes=data["notes"],
+                )
+                if result.outcome != "deleted" and data["description_pdf"]:
+                    upload = data["description_pdf"]
+                    JobDocument.objects.create(
+                        job=result.job,
+                        kind=JobDocument.Kind.JOB_DESCRIPTION,
+                        original_name=upload.name[:255],
+                        extracted_text=form.pdf_text,
+                        file=upload,
+                    )
+            if result.outcome == "deleted":
+                known = result
+                form.add_error("posting_url", "This posting belongs to a deleted job.")
+            else:
+                query = "?result=" + ("created" if result.created else "existing")
+                if data["description_pdf"]:
+                    query += "&pdf=1"
+                return redirect(
+                    reverse("job_import_done", args=[result.job.pk]) + query
+                )
+        posting_url = form.data.get("posting_url", "")
+    else:
+        initial = {
+            field: request.GET[param].strip()
+            for param, field in IMPORT_QUERY_FIELDS.items()
+            if request.GET.get(param, "").strip()
+        }
+        if "posting_url" in initial:
+            initial["posting_url"] = normalize_posting_url(initial["posting_url"])
+        form = JobImportForm(initial=initial)
+        posting_url = initial.get("posting_url", "")
+    if known is None and posting_url:
+        known = find_posting(normalize_posting_url(posting_url))
+    return render(
+        request,
+        "tracker/job_import.html",
+        {
+            "form": form,
+            "known": known,
+            "company_names": Company.objects.order_by("name").values_list(
+                "name", flat=True
+            ),
+        },
+    )
+
+
+@login_required
+def job_import_done(request, pk):
+    job = get_object_or_404(Job.objects.select_related("company"), pk=pk)
+    return render(
+        request,
+        "tracker/job_import_done.html",
+        {
+            "job": job,
+            "created": request.GET.get("result") != "existing",
+            "pdf_attached": request.GET.get("pdf") == "1",
+        },
+    )
 
 
 @login_required

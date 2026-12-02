@@ -422,6 +422,41 @@ th {
   border-color: #efcfcb;
 }
 
+.message.notice {
+  background: #eaf2fb;
+  border-color: #c9dcf1;
+}
+
+.topbar.compact {
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+.import-panel {
+  max-width: 560px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.import-form p {
+  margin: 0 0 0.9rem;
+}
+
+.import-form label {
+  display: block;
+  font-weight: 600;
+}
+
+.import-form .input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.import-form .helptext {
+  display: block;
+  font-size: 0.85rem;
+}
+
 .errorlist {
   color: #a03535;
 }

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{% static 'tracker/app.css' %}">
   </head>
   <body>
+    {% block topbar %}
     <header class="topbar">
       <a class="brand" href="{% url 'board' %}">Next Role</a>
       {% if request.user.is_authenticated %}
@@ -25,6 +26,7 @@
         </nav>
       {% endif %}
     </header>
+    {% endblock %}
     <main class="page">
       {% for message in messages %}
         <div class="message {{ message.tags }}">{{ message }}</div>

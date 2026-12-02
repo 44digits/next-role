@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -913,3 +913,204 @@ class PostingUrlNormalizerTests(SimpleTestCase):
         self.assertEqual(
             normalize_posting_url("mailto:jobs@example.com"), "mailto:jobs@example.com"
         )
+
+
+class JobImportPageTests(TestCase):
+    def setUp(self):
+        media_root = tempfile.TemporaryDirectory()
+        self.addCleanup(media_root.cleanup)
+        media_settings = override_settings(MEDIA_ROOT=media_root.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
+        self.user = User.objects.create_user(username="tracker")
+        self.client.force_login(self.user)
+        self.url = reverse("job_import_page")
+        self.acme = Company.objects.create(name="Acme")
+        CompanyLink.objects.create(
+            company=self.acme, label="Website", url="https://acme.example"
+        )
+        self.existing = Job.objects.create(company=self.acme, title="GIS Analyst")
+        JobLink.objects.create(
+            job=self.existing, label="Job posting", url="https://jobs.example/1"
+        )
+
+    def post_import(self, **overrides):
+        data = {
+            "title": "Geospatial Engineer",
+            "posting_url": "https://jobs.example/2?utm_source=x&id=9#apply",
+            "company": "Contoso",
+            "company_url": "https://contoso.example",
+            "notes": "Found via bookmarklet",
+        }
+        data.update(overrides)
+        return self.client.post(
+            self.url, {k: v for k, v in data.items() if v is not None}
+        )
+
+    def test_requires_login_and_returns_to_prefilled_page(self):
+        self.client.logout()
+        target = f"{self.url}?title=GIS&url=https%3A%2F%2Fjobs.example%2F3"
+
+        response = self.client.get(target)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('job_import_page')}"
+            "%3Ftitle%3DGIS%26url%3Dhttps%253A%252F%252Fjobs.example%252F3",
+            fetch_redirect_response=False,
+        )
+
+    def test_prefills_fields_from_query_string(self):
+        response = self.client.get(
+            self.url,
+            {
+                "title": " GIS Developer ",
+                "url": "https://jobs.example/5?gh_src=abc",
+                "company": "Contoso",
+                "company_url": "https://contoso.example/",
+                "notes": "ignored",
+            },
+        )
+
+        form = response.context["form"]
+        self.assertEqual(
+            form.initial,
+            {
+                "title": "GIS Developer",
+                "posting_url": "https://jobs.example/5",
+                "company": "Contoso",
+                "company_url": "https://contoso.example/",
+            },
+        )
+        self.assertIsNone(response.context["known"])
+        self.assertContains(response, '<option value="Acme">', html=False)
+        self.assertNotContains(response, "Main navigation")
+
+    def test_get_flags_already_tracked_posting(self):
+        response = self.client.get(self.url, {"url": "https://jobs.example/1#top"})
+
+        self.assertContains(response, 'data-import-known="existing"')
+        self.assertContains(response, reverse("job_detail", args=[self.existing.pk]))
+
+    def test_creates_job_company_and_links(self):
+        response = self.post_import()
+
+        job = Job.objects.get(title="Geospatial Engineer")
+        self.assertRedirects(
+            response,
+            reverse("job_import_done", args=[job.pk]) + "?result=created",
+        )
+        self.assertEqual(job.company.name, "Contoso")
+        self.assertEqual(job.status, Job.Status.FOUND)
+        self.assertEqual(job.notes, "Found via bookmarklet")
+        self.assertEqual(
+            list(job.links.values_list("label", "url")),
+            [("Job posting", "https://jobs.example/2?id=9")],
+        )
+        self.assertEqual(
+            list(job.company.links.values_list("label", "url")),
+            [("Website", "https://contoso.example")],
+        )
+        done = self.client.get(response.url)
+        self.assertContains(done, "Job imported")
+
+    def test_existing_company_matches_case_insensitively_without_website(self):
+        self.post_import(company="  acme ", company_url="")
+
+        job = Job.objects.get(title="Geospatial Engineer")
+        self.assertEqual(job.company, self.acme)
+        self.assertEqual(Company.objects.count(), 1)
+        self.assertEqual(self.acme.links.count(), 1)
+
+    def test_new_company_requires_website(self):
+        response = self.post_import(company_url="")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("company_url", response.context["form"].errors)
+        self.assertFalse(Job.objects.filter(title="Geospatial Engineer").exists())
+        self.assertFalse(Company.objects.filter(name="Contoso").exists())
+
+    def test_attaches_pdf_as_job_description(self):
+        pdf = SimpleUploadedFile(
+            "posting.pdf", _make_pdf("Spatial analysis"), content_type="application/pdf"
+        )
+
+        response = self.post_import(description_pdf=pdf)
+
+        job = Job.objects.get(title="Geospatial Engineer")
+        self.assertRedirects(
+            response,
+            reverse("job_import_done", args=[job.pk]) + "?result=created&pdf=1",
+        )
+        document = job.documents.get()
+        self.assertEqual(document.kind, JobDocument.Kind.JOB_DESCRIPTION)
+        self.assertEqual(document.original_name, "posting.pdf")
+        self.assertIn("Spatial analysis", document.extracted_text)
+
+    def test_invalid_pdf_keeps_other_values_and_creates_nothing(self):
+        bad = SimpleUploadedFile(
+            "posting.pdf", b"not a pdf", content_type="application/pdf"
+        )
+
+        response = self.post_import(description_pdf=bad)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("description_pdf", response.context["form"].errors)
+        self.assertContains(response, 'value="Geospatial Engineer"')
+        self.assertFalse(Job.objects.filter(title="Geospatial Engineer").exists())
+        self.assertFalse(JobDocument.objects.exists())
+
+    def test_already_tracked_posting_attaches_pdf_to_existing_job(self):
+        pdf = SimpleUploadedFile(
+            "posting.pdf", _make_pdf("Existing role"), content_type="application/pdf"
+        )
+
+        response = self.post_import(
+            posting_url="https://jobs.example/1?utm_campaign=z", description_pdf=pdf
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("job_import_done", args=[self.existing.pk])
+            + "?result=existing&pdf=1",
+        )
+        self.assertEqual(Job.objects.count(), 1)
+        self.assertFalse(Company.objects.filter(name="Contoso").exists())
+        self.assertEqual(self.existing.documents.count(), 1)
+        done = self.client.get(response.url)
+        self.assertContains(done, "Already tracked")
+
+    def test_deleted_posting_is_not_recreated(self):
+        DeletedJobPosting.objects.create(
+            url="https://jobs.example/gone", original_job_id=99
+        )
+        pdf = SimpleUploadedFile(
+            "posting.pdf", _make_pdf("Gone"), content_type="application/pdf"
+        )
+
+        response = self.post_import(
+            posting_url="https://jobs.example/gone", description_pdf=pdf
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-import-known="deleted"')
+        self.assertIn("posting_url", response.context["form"].errors)
+        self.assertFalse(Job.objects.filter(title="Geospatial Engineer").exists())
+        self.assertFalse(Company.objects.filter(name="Contoso").exists())
+        self.assertFalse(JobDocument.objects.exists())
+
+    def test_post_requires_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+
+        response = client.post(
+            self.url,
+            {
+                "title": "Geospatial Engineer",
+                "posting_url": "https://jobs.example/2",
+                "company": "Acme",
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Job.objects.count(), 1)
