@@ -187,7 +187,9 @@ Send the token in the `Authorization: Token <service-token>` header over HTTPS.
 Store it in the companion application's deployment secrets. Tokens do not
 expire automatically; revoke or rotate them manually.
 
-## Job Fetcher
+## Subprojects
+
+### Job Fetcher
 
 The separate Python job fetcher is a one-shot container. It reads its company,
 site, keyword, and location criteria as JSON from standard input, then submits
