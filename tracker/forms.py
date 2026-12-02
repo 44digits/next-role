@@ -352,8 +352,14 @@ class JobImportForm(forms.Form):
     def clean(self):
         cleaned_data = super().clean()
         company = cleaned_data.get("company")
+        posting_url = cleaned_data.get("posting_url")
+        # An already-tracked posting creates nothing, so it needs no new company.
+        tracked = bool(posting_url) and (
+            Job.objects.filter(links__url=posting_url).exists()
+        )
         if (
             company
+            and not tracked
             and not self.existing_company
             and not cleaned_data.get("company_url")
         ):

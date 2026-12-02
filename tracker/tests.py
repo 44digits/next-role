@@ -1081,6 +1081,17 @@ class JobImportPageTests(TestCase):
         done = self.client.get(response.url)
         self.assertContains(done, "Already tracked")
 
+    def test_already_tracked_posting_skips_new_company_website(self):
+        response = self.post_import(
+            posting_url="https://jobs.example/1", company="Unknown Co", company_url=""
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("job_import_done", args=[self.existing.pk]) + "?result=existing",
+        )
+        self.assertFalse(Company.objects.filter(name="Unknown Co").exists())
+
     def test_deleted_posting_is_not_recreated(self):
         DeletedJobPosting.objects.create(
             url="https://jobs.example/gone", original_job_id=99
