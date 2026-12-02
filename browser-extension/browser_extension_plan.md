@@ -28,7 +28,7 @@ captures pages or generates PDFs.
 Deliver in phases:
 
 1. The import page with optional PDF upload, plus a bookmarklet that prefills it.
-   This works in every browser with no extension.
+   This works in every browser with no extension. **Done** (implementation steps 1–3 below).
 2. A cross-browser Manifest V3 extension with better extraction and a toolbar
    button.
 3. Optional: a docked side panel instead of a popup window.

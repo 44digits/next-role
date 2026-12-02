@@ -5,10 +5,30 @@ description you're viewing. See
 [browser_extension_plan.md](./browser_extension_plan.md) for the full design,
 including the later browser extension.
 
-The bookmarklet needs the `/jobs/import/` page in next-role. Until that page
-exists, the bookmarklet opens a "not found" page.
+## Install
+
+In next-role, open the jobs board and click **Import bookmarklet**
+(`/jobs/import/bookmarklet/`). Then drag the **+ next-role** button to your
+bookmarks bar. That page builds the bookmarklet for the address you're
+viewing next-role at, using the same build script described below. If the
+address changes, reinstall the bookmark from there.
+
+The bookmarklet opens next-role's `/jobs/import/` page. That page:
+
+- requires you to be logged in;
+- normalizes the posting URL;
+- matches the company name to an existing company, ignoring case (a website is
+  required only for a new company);
+- optionally attaches a job description PDF.
+
+For a posting that's already tracked, submitting only attaches the PDF. A
+deleted posting can't be imported again until its entry is removed under
+**Deleted job postings** in Django admin.
 
 ## Build
+
+You only need a standalone build to install the bookmarklet without opening
+next-role first.
 
 The build uses only the Python standard library:
 

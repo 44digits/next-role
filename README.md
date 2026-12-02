@@ -215,3 +215,19 @@ invocation event. Logs are structured JSON on stdout; the runner continues past
 site failures, summarizes results, and exits nonzero if any site or posting
 failed. See [job_fetcher/README.md](./job_fetcher/README.md) for the config
 shape, adapter contract, test commands, and operational details.
+
+### Browser bookmarklet
+
+The import bookmarklet adds the job description you're viewing to next-role,
+in any browser. Install it from **Import bookmarklet** on the jobs board.
+Clicking it on a job page opens the login-required `/jobs/import/` page in a
+small window. The page is prefilled with the job title, posting URL, company,
+and company website, read from the job page. You check the fields, optionally
+attach a PDF of the description, and submit.
+
+The import page uses the same duplicate and deleted-posting rules as the job
+import API, and it also strips tracking parameters from the posting URL. See
+[browser-extension/README.md](./browser-extension/README.md) for how the
+bookmarklet works, standalone builds and tests. See
+[browser-extension/browser_extension_plan.md](./browser-extension/browser_extension_plan.md)
+for the planned browser extension.
