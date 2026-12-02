@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from .bookmarklet import bookmarklet_url
 from .forms import (
     ApplicationReportForm,
     CompanyForm,
@@ -171,6 +172,16 @@ def job_import_done(request, pk):
             "created": request.GET.get("result") != "existing",
             "pdf_attached": request.GET.get("pdf") == "1",
         },
+    )
+
+
+@login_required
+def bookmarklet(request):
+    origin = request.build_absolute_uri("/").rstrip("/")
+    return render(
+        request,
+        "tracker/bookmarklet.html",
+        {"origin": origin, "bookmarklet_url": bookmarklet_url(origin)},
     )
 
 

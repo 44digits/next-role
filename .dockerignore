@@ -9,3 +9,4 @@ __pycache__
 media
 staticfiles
 data/
+browser-extension/dist

@@ -1,6 +1,7 @@
 import json
 import tempfile
 from datetime import datetime, timedelta
+from urllib.parse import unquote
 
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
@@ -1114,3 +1115,22 @@ class JobImportPageTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(Job.objects.count(), 1)
+
+
+class BookmarkletPageTests(TestCase):
+    def test_serves_bookmarklet_for_this_origin(self):
+        self.client.force_login(User.objects.create_user(username="tracker"))
+
+        response = self.client.get(reverse("bookmarklet"), HTTP_HOST="localhost:8000")
+
+        url = response.context["bookmarklet_url"]
+        self.assertTrue(url.startswith("javascript:(function(){"))
+        self.assertIn('"http://localhost:8000"', unquote(url))
+        self.assertContains(response, 'class="button primary bookmarklet-link"')
+        board = self.client.get(reverse("board"))
+        self.assertContains(board, reverse("bookmarklet"))
+
+    def test_requires_login(self):
+        response = self.client.get(reverse("bookmarklet"))
+
+        self.assertEqual(response.status_code, 302)

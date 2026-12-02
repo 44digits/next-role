@@ -1,0 +1,20 @@
+{% extends "tracker/base.html" %}
+
+{% block title %}Import bookmarklet - Next Role{% endblock %}
+{% block content %}
+  <section class="panel narrow">
+    <h1>Import bookmarklet</h1>
+    <p>Add jobs to next-role from the job description you're viewing, in Chrome, Firefox or any other browser.</p>
+    <p>Drag this button to your bookmarks bar:</p>
+    <p><a class="button primary bookmarklet-link" href="{{ bookmarklet_url }}" title="Drag to your bookmarks bar">+ next-role</a></p>
+    <p class="muted">Chrome hides the bookmarks bar by default: press Ctrl+Shift+B (Cmd+Shift+B on macOS) to show it. It opens the import page at <code>{{ origin }}</code>.</p>
+    <h2>Using it</h2>
+    <ol>
+      <li>Open a job description and click <strong>+ next-role</strong> in your bookmarks bar. To use specific text as the job title, select it first.</li>
+      <li>The import page opens in a small window, filled in from the job page. Check and correct the fields, copying from the job page where needed.</li>
+      <li>To keep a PDF of the description, print the job page to PDF (in Firefox, Reader View first gives a cleaner PDF) and attach it.</li>
+      <li>Submit. Nothing is saved until you do.</li>
+    </ol>
+    <p class="muted">If pop-ups are blocked, allow them for the job site. If the bookmarklet doesn't work on a site, use the <a href="{% url 'job_import_page' %}">import page</a> directly.</p>
+  </section>
+{% endblock %}

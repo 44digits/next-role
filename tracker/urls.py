@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.board, name="board"),
     path("jobs/new/", views.job_create, name="job_create"),
     path("jobs/import/", views.job_import, name="job_import_page"),
+    path("jobs/import/bookmarklet/", views.bookmarklet, name="bookmarklet"),
     path(
         "jobs/<int:pk>/imported/",
         views.job_import_done,
