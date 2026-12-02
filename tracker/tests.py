@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -22,6 +22,7 @@ from .models import (
     JobLink,
     JobStatusHistory,
 )
+from .posting_urls import normalize_posting_url
 
 
 class JobStatusHistoryTests(TestCase):
@@ -876,3 +877,39 @@ def _make_pdf(text):
         ).encode()
     )
     return bytes(pdf)
+
+
+class PostingUrlNormalizerTests(SimpleTestCase):
+    def test_removes_tracking_parameters_and_plain_fragments(self):
+        cases = {
+            "https://jobs.example/123?utm_source=x&id=7&UTM_Medium=y#apply": (
+                "https://jobs.example/123?id=7"
+            ),
+            "https://boards.example/acme/jobs/1?gh_src=abc": (
+                "https://boards.example/acme/jobs/1"
+            ),
+            "https://linkedin.example/jobs/42/?trk=p&refId=a%3D&trackingId=b": (
+                "https://linkedin.example/jobs/42/"
+            ),
+            "  https://jobs.example/1?a=1&gclid=z&b=two%20words  ": (
+                "https://jobs.example/1?a=1&b=two%20words"
+            ),
+        }
+        for url, expected in cases.items():
+            with self.subTest(url=url):
+                self.assertEqual(normalize_posting_url(url), expected)
+
+    def test_keeps_hash_routes_and_other_parameters_unchanged(self):
+        for url in (
+            "https://jobs.example/#/jobs/42",
+            "https://jobs.example/#!/jobs/42",
+            "https://jobs.example/search?q=gis+analyst&page=2",
+            "https://jobs.example/job?source=careers-page",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(normalize_posting_url(url), url)
+
+    def test_leaves_non_http_values_alone(self):
+        self.assertEqual(
+            normalize_posting_url("mailto:jobs@example.com"), "mailto:jobs@example.com"
+        )
