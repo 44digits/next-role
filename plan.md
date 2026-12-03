@@ -229,8 +229,8 @@ app on one machine. The database has already moved to SQLite.
 Remove the Docker infrastructure and run everything from the command line:
 `uv` installs Python 3.13 and the locked dependencies into the project's
 `.venv`, Gunicorn serves the Django app, and systemd user units keep the web
-server running and schedule the job fetcher. Data lives in the checkout's
-git-ignored `db.sqlite3` and `media/`.
+server running and schedule the job fetcher. Data lives outside the checkout
+in `~/.local/share/next-role/` (`db.sqlite3` and `media/`).
 
 ### Decisions
 
@@ -285,7 +285,7 @@ git-ignored `db.sqlite3` and `media/`.
       `collectstatic` run, the Gunicorn service survives a reboot, PDF upload and
       text extraction work, and the fetcher timer imports a posting.
 - [ ] Move the existing data from the Docker host (`data/db/db.sqlite3` and
-      `data/media/`) to the Pi checkout's `db.sqlite3` and `media/`.
+      `data/media/`) to `~/.local/share/next-role/` on the Pi.
 
 ### Risks and open questions
 
