@@ -68,33 +68,20 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-if os.getenv("DB_HOST"):
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.getenv("DB_NAME", "next_role"),
-            "USER": os.getenv("DB_USER", "next_role"),
-            "PASSWORD": os.getenv("DB_PASSWORD", ""),
-            "HOST": os.environ["DB_HOST"],
-            "PORT": os.getenv("DB_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
-        }
+# WAL mode batches writes (gentler on SD cards) and lets reads run during a
+# write; IMMEDIATE transactions take the write lock up front so concurrent
+# Gunicorn workers wait for it instead of failing with "database is locked".
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": Path(os.getenv("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3")),
+        "OPTIONS": {
+            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 20,
+        },
     }
-else:
-    # WAL mode batches writes (gentler on SD cards) and lets reads run during a
-    # write; IMMEDIATE transactions take the write lock up front so concurrent
-    # Gunicorn workers wait for it instead of failing with "database is locked".
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": Path(os.getenv("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3")),
-            "OPTIONS": {
-                "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
-                "transaction_mode": "IMMEDIATE",
-                "timeout": 20,
-            },
-        }
-    }
+}
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -149,7 +136,10 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "board"
 LOGOUT_REDIRECT_URL = "login"
 SECURE_CONTENT_TYPE_NOSNIFF = True
-if not DEBUG:
+# HTTPS-only protections for production. Set DJANGO_HTTPS=false to serve plain
+# HTTP on a trusted home network.
+HTTPS = os.getenv("DJANGO_HTTPS", "true").lower() == "true"
+if not DEBUG and HTTPS:
     SECURE_SSL_REDIRECT = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True

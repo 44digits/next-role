@@ -271,21 +271,21 @@ git-ignored `db.sqlite3` and `media/`.
 
 ### Todos
 
-1. Delete `Dockerfile`, `.dockerignore`, `compose.yaml`, `job_fetcher/Dockerfile`,
-   and `job_fetcher/.dockerignore`.
-2. Remove `psycopg[binary]` from `pyproject.toml`, re-lock with `uv lock`, and
-   remove the PostgreSQL branch from `config/settings.py`.
-3. Add the `DJANGO_HTTPS` setting and tests for both values.
-4. Replace `.env.example` with Pi production values (`DJANGO_DEBUG=false`,
-   `DJANGO_HTTPS=false`, LAN host names and origins, and
-   `JOB_IMPORT_API_URL=http://127.0.0.1:8000`); drop `WEB_PORT`.
-5. Add `db.sqlite3-wal` and `db.sqlite3-shm` to `.gitignore` (WAL mode creates
-   them next to the database).
-6. Verify on the Pi: `uv sync --no-dev --locked` completes, migrations and
-   `collectstatic` run, the Gunicorn service survives a reboot, PDF upload and
-   text extraction work, and the fetcher timer imports a posting.
-7. Move the existing data from the Docker host (`data/db/db.sqlite3` and
-   `data/media/`) to the Pi checkout's `db.sqlite3` and `media/`.
+- [x] Delete `Dockerfile`, `.dockerignore`, `compose.yaml`, `job_fetcher/Dockerfile`,
+      and `job_fetcher/.dockerignore`.
+- [x] Remove `psycopg[binary]` from `pyproject.toml`, re-lock with `uv lock`, and
+      remove the PostgreSQL branch from `config/settings.py`.
+- [x] Add the `DJANGO_HTTPS` setting and tests for both values.
+- [x] Replace `.env.example` with Pi production values (`DJANGO_DEBUG=false`,
+      `DJANGO_HTTPS=false`, LAN host names and origins, and
+      `JOB_IMPORT_API_URL=http://127.0.0.1:8000`); drop `WEB_PORT`.
+- [x] Add `db.sqlite3-wal` and `db.sqlite3-shm` to `.gitignore` (WAL mode creates
+      them next to the database).
+- [ ] Verify on the Pi: `uv sync --no-dev --locked` completes, migrations and
+      `collectstatic` run, the Gunicorn service survives a reboot, PDF upload and
+      text extraction work, and the fetcher timer imports a posting.
+- [ ] Move the existing data from the Docker host (`data/db/db.sqlite3` and
+      `data/media/`) to the Pi checkout's `db.sqlite3` and `media/`.
 
 ### Risks and open questions
 

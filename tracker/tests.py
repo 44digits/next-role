@@ -1,6 +1,10 @@
 import json
+import os
+import runpy
 import tempfile
 from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
 from urllib.parse import unquote
 
 from django.contrib.auth.models import Permission, User
@@ -1145,3 +1149,34 @@ class BookmarkletPageTests(TestCase):
         response = self.client.get(reverse("bookmarklet"))
 
         self.assertEqual(response.status_code, 302)
+
+
+class HttpsSettingTests(SimpleTestCase):
+    settings_path = Path(__file__).resolve().parent.parent / "config" / "settings.py"
+
+    def load_settings(self, **env):
+        base = {"DJANGO_DEBUG": "false", "DJANGO_SECRET_KEY": "test-secret"}
+        with mock.patch.dict(os.environ, base | env):
+            if "DJANGO_HTTPS" not in env:
+                os.environ.pop("DJANGO_HTTPS", None)
+            return runpy.run_path(str(self.settings_path))
+
+    def test_https_protections_are_on_by_default(self):
+        settings = self.load_settings()
+
+        self.assertTrue(settings["SECURE_SSL_REDIRECT"])
+        self.assertTrue(settings["SESSION_COOKIE_SECURE"])
+        self.assertTrue(settings["CSRF_COOKIE_SECURE"])
+        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 3600)
+
+    def test_https_false_allows_plain_http(self):
+        settings = self.load_settings(DJANGO_HTTPS="false")
+
+        for name in (
+            "SECURE_SSL_REDIRECT",
+            "SESSION_COOKIE_SECURE",
+            "CSRF_COOKIE_SECURE",
+            "SECURE_HSTS_SECONDS",
+            "SECURE_PROXY_SSL_HEADER",
+        ):
+            self.assertNotIn(name, settings)

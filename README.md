@@ -96,21 +96,16 @@ uv sync --no-dev --locked
 
 ### Configure
 
-Create `~/next-role/.env`. Replace the host name and address with the Pi's
-own, and generate a secret key with
-`uv run python -c "import secrets; print(secrets.token_urlsafe(50))"`:
+Copy the example environment file and restrict its permissions:
 
 ```sh
-DJANGO_SECRET_KEY=replace-with-a-long-random-secret
-DJANGO_DEBUG=false
-DJANGO_HTTPS=false
-DJANGO_ALLOWED_HOSTS=raspberrypi.local,192.168.1.50,127.0.0.1
-DJANGO_CSRF_TRUSTED_ORIGINS=http://raspberrypi.local:8000,http://192.168.1.50:8000
-JOB_IMPORT_API_URL=http://127.0.0.1:8000
-JOB_IMPORT_API_TOKEN=
+cp .env.example .env
+chmod 600 .env
 ```
 
-Restrict it with `chmod 600 .env`. The database is stored in
+In `.env`, replace the host name and address with the Pi's own, and set
+`DJANGO_SECRET_KEY` to a secret generated with
+`uv run python -c "import secrets; print(secrets.token_urlsafe(50))"`. The database is stored in
 `~/next-role/db.sqlite3` and uploaded PDFs in `~/next-role/media/`; both are
 excluded from Git.
 
