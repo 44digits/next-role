@@ -2,7 +2,7 @@
 
 ![Python 3.13+](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![Django 5.2.19](https://img.shields.io/badge/Django-5.2.19-092E20?logo=django&logoColor=white)
-![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/github/license/44digits/next-role)](https://github.com/44digits/next-role/blob/develop/LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/44digits/next-role)](https://github.com/44digits/next-role/commits/develop)
@@ -61,8 +61,8 @@ To select another Python release, update `.python-version` with `uv python pin
 
 ## Containerized development
 
-Copy `.env.example` to `.env`, change the local credentials, and start the
-application and PostgreSQL:
+Copy `.env.example` to `.env`, change the local secret, and start the
+application:
 
 ```sh
 docker compose up --build
@@ -75,14 +75,46 @@ account in another terminal:
 docker compose exec web /opt/venv/bin/python manage.py createsuperuser
 ```
 
-PostgreSQL data and uploaded PDFs are stored in the project-local `data/postgres/`
+The SQLite database and uploaded PDFs are stored in the project-local `data/db/`
 and `data/media/` directories, respectively. These bind mounts persist when
 containers stop or are recreated and are excluded from Git. Back up both
 directories; job records and uploaded documents are not disposable application
-cache. If you are switching from the previous named-volume setup, migrate the
-existing volumes into these directories before starting the updated Compose
-configuration; the data is not copied automatically. Keep the project directory
-on storage that persists across VM reboots.
+cache. Copy the database with SQLite's online backup rather than copying the
+file while the app is running:
+
+```sh
+sqlite3 data/db/db.sqlite3 ".backup 'next-role-backup.sqlite3'"
+```
+
+Keep the project directory on storage that persists across reboots.
+
+### Migrating from the previous PostgreSQL setup
+
+Earlier versions of the Compose configuration ran PostgreSQL with data in
+`data/postgres/`. To move that data into SQLite, export it while the old
+PostgreSQL-based stack is still running (check out a commit from before the
+switch if needed):
+
+```sh
+docker compose exec web /opt/venv/bin/python manage.py dumpdata \
+  --natural-foreign --natural-primary \
+  -e contenttypes -e auth.permission -e admin.logentry -e sessions \
+  --indent 2 -o /app/media/postgres-export.json
+docker compose down
+```
+
+Then start the SQLite-based stack (it applies migrations on start) and load the
+export:
+
+```sh
+docker compose up --build -d
+docker compose exec web /opt/venv/bin/python manage.py loaddata \
+  /app/media/postgres-export.json
+```
+
+Uploaded PDFs in `data/media/` are reused as-is. Verify the data in the app,
+then delete `data/media/postgres-export.json`, and keep `data/postgres/` as a
+backup until you no longer need it.
 
 ## Configuration
 
@@ -94,8 +126,10 @@ Important settings are provided through environment variables:
 - `DJANGO_ALLOWED_HOSTS`: comma-separated allowed host names.
 - `DJANGO_CSRF_TRUSTED_ORIGINS`: comma-separated trusted origins for HTTPS
   deployments.
-- `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`: configure PostgreSQL.
-  If `DB_HOST` is unset, SQLite is used.
+- `DJANGO_SQLITE_PATH`: location of the SQLite database file; defaults to
+  `db.sqlite3` in the project root. SQLite runs in WAL mode.
+- `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`: optional; setting
+  `DB_HOST` switches the app to PostgreSQL instead of SQLite.
 - `DJANGO_MEDIA_ROOT`: location for local uploaded PDFs.
 - `DJANGO_FILE_STORAGE_BACKEND`: Django storage backend dotted path; defaults
   to local file storage and can be changed for a cloud object-storage backend.
@@ -103,8 +137,8 @@ Important settings are provided through environment variables:
   production defaults to WhiteNoise's compressed manifest storage.
 
 For a cloud deployment, configure a strong secret key, disable debug mode, set
-allowed hosts and trusted HTTPS origins, and use managed PostgreSQL and durable
-file storage. The Docker image serves Django through Gunicorn; put it behind an
+allowed hosts and trusted HTTPS origins, keep the SQLite file and media on
+durable storage (or set `DB_HOST` for PostgreSQL), and back both up. The Docker image serves Django through Gunicorn; put it behind an
 HTTPS-capable reverse proxy or cloud ingress.
 
 ## Access and data model
@@ -161,14 +195,14 @@ permission (for example, through Django admin). Generate its token against the
 same database where that user was created.
 
 If you created the user in the Compose app, run this while its `web` service is
-running. It uses the same PostgreSQL database as the app:
+running. It uses the same SQLite database as the app:
 
 ```sh
 docker compose exec web /opt/venv/bin/python manage.py drf_create_token job-scraper
 ```
 
-For host-based local development, the project uses SQLite unless `DB_HOST` is
-set. Ensure the user exists in that database, then run with local settings:
+For host-based local development, the project uses its own `db.sqlite3` in the
+project root, separate from the Compose database in `data/db/`. Ensure the user exists in that database, then run with local settings:
 
 ```sh
 export DJANGO_DEBUG=true
@@ -194,7 +228,7 @@ expire automatically; revoke or rotate them manually.
 The separate Python job fetcher is a one-shot container. It reads its company,
 site, keyword, and location criteria as JSON from standard input, then submits
 matching postings through the authenticated job import API. It does not access
-PostgreSQL directly. Local adapter plugins are loaded from
+the database directly. Local adapter plugins are loaded from
 `job_fetcher/adapters/`, which is excluded from Git. The directory must be
 present in the build context to include those plugins in the container.
 

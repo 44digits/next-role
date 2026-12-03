@@ -81,10 +81,18 @@ if os.getenv("DB_HOST"):
         }
     }
 else:
+    # WAL mode batches writes (gentler on SD cards) and lets reads run during a
+    # write; IMMEDIATE transactions take the write lock up front so concurrent
+    # Gunicorn workers wait for it instead of failing with "database is locked".
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": Path(os.getenv("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3")),
+            "OPTIONS": {
+                "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+                "transaction_mode": "IMMEDIATE",
+                "timeout": 20,
+            },
         }
     }
 
