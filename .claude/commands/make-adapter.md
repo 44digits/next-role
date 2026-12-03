@@ -40,8 +40,9 @@ Follow the existing conventions:
    `job_fetcher/adapters/CompanyList.txt` (one name per line). Keep the list
    in case-insensitive alphabetical order and do not add a duplicate if the
    company is already listed.
-6. From `job_fetcher/`, run the adapter tests together with the existing suite,
-   then run `uv run ruff check` and `uv run ruff format --check` on `src`,
+6. From `job_fetcher/`, run the adapter tests together with the existing suite
+   (`PYTHONPATH=src uv run python -m unittest discover -s adapters/tests` and
+   `PYTHONPATH=src uv run python -m unittest discover -s tests`), then run `uv run ruff check` and `uv run ruff format --check` on `src`,
    `tests` and `adapters`.
 7. Do one live fetch of the first page. Report how many postings matched the
    keywords and list a few of their titles.
