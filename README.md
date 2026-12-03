@@ -228,6 +228,4 @@ attach a PDF of the description, and submit.
 The import page uses the same duplicate and deleted-posting rules as the job
 import API, and it also strips tracking parameters from the posting URL. See
 [browser-extension/README.md](./browser-extension/README.md) for how the
-bookmarklet works, standalone builds and tests. See
-[browser-extension/browser_extension_plan.md](./browser-extension/browser_extension_plan.md)
-for the planned browser extension.
+bookmarklet works, standalone builds and tests.

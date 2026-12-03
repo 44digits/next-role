@@ -2,8 +2,7 @@
 
 A bookmarklet that opens next-role's job import page, prefilled from the job
 description you're viewing. See
-[browser_extension_plan.md](./browser_extension_plan.md) for the full design,
-including the later browser extension.
+[browser_extension_plan.md](./browser_extension_plan.md) for the full design.
 
 ## Install
 
