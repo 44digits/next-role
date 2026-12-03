@@ -3,7 +3,7 @@
 ![Python 3.13+](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![Django 5.2.19](https://img.shields.io/badge/Django-5.2.19-092E20?logo=django&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
-![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-32--bit-A22846?logo=raspberrypi&logoColor=white)
 [![License: MIT](https://img.shields.io/github/license/44digits/next-role)](https://github.com/44digits/next-role/blob/develop/LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/44digits/next-role)](https://github.com/44digits/next-role/commits/develop)
 [![Open issues](https://img.shields.io/github/issues/44digits/next-role)](https://github.com/44digits/next-role/issues)
@@ -59,62 +59,136 @@ uv run ruff format --check .
 To select another Python release, update `.python-version` with `uv python pin
 <version>` and sync the environment with `uv sync`.
 
-## Containerized development
+## Raspberry Pi deployment
 
-Copy `.env.example` to `.env`, change the local secret, and start the
-application:
+The app runs directly from the command line, with no container runtime. `uv`
+installs Python and the locked dependencies, Gunicorn serves the app, and
+systemd user units keep it running and schedule the job fetcher.
 
-```sh
-docker compose up --build
-```
+### Requirements
 
-The application is available at <http://127.0.0.1:8000/>. Create the first login
-account in another terminal:
+- A Raspberry Pi with an ARMv7 CPU (Pi 2, Pi 3, or Zero 2 W) running 32-bit
+  Raspberry Pi OS Lite. ARMv6 boards (Pi 1, Zero, Zero W) are not supported,
+  because Python builds and binary packages aren't published for them.
+- At least 512 MB of RAM; 1 GB is more comfortable.
+- A high-endurance SD card or USB storage. The database and uploaded PDFs are
+  the only copy of your data.
 
-```sh
-docker compose exec web /opt/venv/bin/python manage.py createsuperuser
-```
+### Install
 
-The SQLite database and uploaded PDFs are stored in the project-local `data/db/`
-and `data/media/` directories, respectively. These bind mounts persist when
-containers stop or are recreated and are excluded from Git. Back up both
-directories; job records and uploaded documents are not disposable application
-cache. Copy the database with SQLite's online backup rather than copying the
-file while the app is running:
+Install the packages needed to compile Pillow and cffi, which have no
+prebuilt 32-bit ARM packages, then install `uv`:
 
 ```sh
-sqlite3 data/db/db.sqlite3 ".backup 'next-role-backup.sqlite3'"
+sudo apt update
+sudo apt install -y git sqlite3 build-essential libffi-dev libjpeg-dev zlib1g-dev
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-Keep the project directory on storage that persists across reboots.
-
-### Migrating from the previous PostgreSQL setup
-
-Earlier versions of the Compose configuration ran PostgreSQL with data in
-`data/postgres/`. To move that data into SQLite, export it while the old
-PostgreSQL-based stack is still running (check out a commit from before the
-switch if needed):
+Clone the project and install it. `uv` downloads Python 3.13. The first sync
+compiles Pillow and cffi from source and can take a while on a Pi 3:
 
 ```sh
-docker compose exec web /opt/venv/bin/python manage.py dumpdata \
-  --natural-foreign --natural-primary \
-  -e contenttypes -e auth.permission -e admin.logentry -e sessions \
-  --indent 2 -o /app/media/postgres-export.json
-docker compose down
+git clone https://github.com/44digits/next-role.git ~/next-role
+cd ~/next-role
+uv sync --no-dev --locked
 ```
 
-Then start the SQLite-based stack (it applies migrations on start) and load the
-export:
+### Configure
+
+Create `~/next-role/.env`. Replace the host name and address with the Pi's
+own, and generate a secret key with
+`uv run python -c "import secrets; print(secrets.token_urlsafe(50))"`:
 
 ```sh
-docker compose up --build -d
-docker compose exec web /opt/venv/bin/python manage.py loaddata \
-  /app/media/postgres-export.json
+DJANGO_SECRET_KEY=replace-with-a-long-random-secret
+DJANGO_DEBUG=false
+DJANGO_HTTPS=false
+DJANGO_ALLOWED_HOSTS=raspberrypi.local,192.168.1.50,127.0.0.1
+DJANGO_CSRF_TRUSTED_ORIGINS=http://raspberrypi.local:8000,http://192.168.1.50:8000
+JOB_IMPORT_API_URL=http://127.0.0.1:8000
+JOB_IMPORT_API_TOKEN=
 ```
 
-Uploaded PDFs in `data/media/` are reused as-is. Verify the data in the app,
-then delete `data/media/postgres-export.json`, and keep `data/postgres/` as a
-backup until you no longer need it.
+Restrict it with `chmod 600 .env`. The database is stored in
+`~/next-role/db.sqlite3` and uploaded PDFs in `~/next-role/media/`; both are
+excluded from Git.
+
+Prepare the database and static files, then create your login account:
+
+```sh
+uv run --env-file .env python manage.py migrate
+uv run --env-file .env python manage.py collectstatic --noinput
+uv run --env-file .env python manage.py createsuperuser
+```
+
+`DJANGO_HTTPS=false` serves plain HTTP, which is suitable only on a trusted
+home network. Don't forward a router port to the Pi; for access away from home,
+use a VPN such as Tailscale or WireGuard.
+
+### Run as a service
+
+Create `~/.config/systemd/user/next-role.service`:
+
+```ini
+[Unit]
+Description=Next Role web app
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/next-role
+EnvironmentFile=%h/next-role/.env
+ExecStart=%h/next-role/.venv/bin/gunicorn config.wsgi:application \
+    --bind 0.0.0.0:8000 --workers 2 --max-requests 200 --max-requests-jitter 20
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+On a 512 MB board, use `--workers 1`. Enable the service, and let it start at
+boot without a login session:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now next-role
+sudo loginctl enable-linger "$USER"
+```
+
+The app is available at `http://raspberrypi.local:8000/`. View logs with
+`journalctl --user -u next-role`.
+
+### Update
+
+```sh
+cd ~/next-role
+git pull
+uv sync --no-dev --locked
+uv run --env-file .env python manage.py migrate
+uv run --env-file .env python manage.py collectstatic --noinput
+systemctl --user restart next-role
+```
+
+### Back up
+
+Back up the database and `media/` to another machine. Use SQLite's online
+backup rather than copying the database file while the app is running:
+
+```sh
+sqlite3 ~/next-role/db.sqlite3 ".backup '/path/to/backups/next-role.sqlite3'"
+rsync -a ~/next-role/media/ /path/to/backups/media/
+```
+
+Run these nightly from a systemd timer or cron, and test a restore at least
+once.
+
+### Reducing SD card wear
+
+- Use zram for swap instead of a swap file on the card
+  (`sudo apt install zram-tools`, then disable `dphys-swapfile`).
+- Keep system logs in RAM by setting `Storage=volatile` in
+  `/etc/systemd/journald.conf`.
+- Add `noatime` to the root filesystem's options in `/etc/fstab`.
 
 ## Configuration
 
@@ -124,22 +198,23 @@ Important settings are provided through environment variables:
   random secret in deployed environments.
 - `DJANGO_DEBUG`: enable only for local development.
 - `DJANGO_ALLOWED_HOSTS`: comma-separated allowed host names.
-- `DJANGO_CSRF_TRUSTED_ORIGINS`: comma-separated trusted origins for HTTPS
-  deployments.
+- `DJANGO_CSRF_TRUSTED_ORIGINS`: comma-separated trusted origins, including the
+  scheme and port, such as `http://raspberrypi.local:8000`.
+- `DJANGO_HTTPS`: defaults to `true`. When `DJANGO_DEBUG` is false, this turns
+  on the HTTPS redirect, secure cookies, and HSTS. Set it to `false` to serve
+  plain HTTP on a trusted home network.
 - `DJANGO_SQLITE_PATH`: location of the SQLite database file; defaults to
   `db.sqlite3` in the project root. SQLite runs in WAL mode.
-- `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`: optional; setting
-  `DB_HOST` switches the app to PostgreSQL instead of SQLite.
 - `DJANGO_MEDIA_ROOT`: location for local uploaded PDFs.
 - `DJANGO_FILE_STORAGE_BACKEND`: Django storage backend dotted path; defaults
   to local file storage and can be changed for a cloud object-storage backend.
 - `DJANGO_STATICFILES_STORAGE_BACKEND`: optional static-file storage backend;
   production defaults to WhiteNoise's compressed manifest storage.
 
-For a cloud deployment, configure a strong secret key, disable debug mode, set
-allowed hosts and trusted HTTPS origins, keep the SQLite file and media on
-durable storage (or set `DB_HOST` for PostgreSQL), and back both up. The Docker image serves Django through Gunicorn; put it behind an
-HTTPS-capable reverse proxy or cloud ingress.
+For any deployment, configure a strong secret key, disable debug mode, set
+allowed hosts and trusted origins, keep the SQLite file and media on durable
+storage, and back both up. To serve HTTPS, keep `DJANGO_HTTPS=true` and put
+Gunicorn behind an HTTPS reverse proxy that sets `X-Forwarded-Proto`.
 
 ## Access and data model
 
@@ -194,61 +269,93 @@ non-staff service user and grant it the `Can import job postings via the API`
 permission (for example, through Django admin). Generate its token against the
 same database where that user was created.
 
-If you created the user in the Compose app, run this while its `web` service is
-running. It uses the same SQLite database as the app:
+On the Raspberry Pi, generate it from the project directory so it uses the
+app's settings and database:
 
 ```sh
-docker compose exec web /opt/venv/bin/python manage.py drf_create_token job-scraper
+cd ~/next-role
+uv run --env-file .env python manage.py drf_create_token job-scraper
 ```
 
-For host-based local development, the project uses its own `db.sqlite3` in the
-project root, separate from the Compose database in `data/db/`. Ensure the user exists in that database, then run with local settings:
-
-```sh
-export DJANGO_DEBUG=true
-export DJANGO_SECRET_KEY='local-only-development-secret'
-uv run python manage.py drf_create_token job-scraper
-```
-
-Without `DJANGO_SECRET_KEY` (or `DJANGO_DEBUG=true` in local development),
-Django settings fail to load before the token command can run.
+For local development, export `DJANGO_DEBUG=true` and a
+`DJANGO_SECRET_KEY` first, as in [Local development](#local-development).
+Without them, Django settings fail to load before the token command can run.
 
 Deleted jobs with a `Job posting` link leave a URL tombstone. The import API
 will not recreate a job for that exact URL. To allow a deliberate re-import,
 remove its entry from **Deleted job postings** in Django admin.
 
-Send the token in the `Authorization: Token <service-token>` header over HTTPS.
-Store it in the companion application's deployment secrets. Tokens do not
+Send the token in the `Authorization: Token <service-token>` header. Use HTTPS
+whenever the request leaves a trusted network. On the Pi, keep it in the
+`.env` file, which is excluded from Git. Tokens do not
 expire automatically; revoke or rotate them manually.
 
 ## Subprojects
 
 ### Job Fetcher
 
-The separate Python job fetcher is a one-shot container. It reads its company,
-site, keyword, and location criteria as JSON from standard input, then submits
-matching postings through the authenticated job import API. It does not access
-the database directly. Local adapter plugins are loaded from
-`job_fetcher/adapters/`, which is excluded from Git. The directory must be
-present in the build context to include those plugins in the container.
+The separate Python job fetcher is a one-shot command-line program with its own
+`uv` project in `job_fetcher/`. It reads its company, site, keyword, and
+location criteria as JSON from standard input, then submits matching postings
+through the authenticated job import API. It does not access the database
+directly. Local adapter plugins are loaded from `job_fetcher/adapters/`, which
+is excluded from Git, so copy your adapters to the Pi separately.
 
-The container is available as an opt-in Compose profile. Start the tracker
-services, set `JOB_IMPORT_API_TOKEN` to the dedicated scraper service user's
-token, then pipe the JSON configuration into one run:
+Set `JOB_IMPORT_API_TOKEN` in `~/next-role/.env` to the dedicated scraper
+service user's token, keep the JSON configuration in
+`~/next-role/job-fetcher-config.json`, and install the fetcher:
 
 ```sh
-docker compose up --build -d
-export JOB_IMPORT_API_TOKEN='replace-with-service-token'
-docker compose --profile job-fetcher run --rm -T --no-deps job_fetcher \
-  < /path/to/job-fetcher-config.json
+cd ~/next-role/job_fetcher
+uv sync --no-dev --locked
 ```
 
-The local host can run that command from cron. For future cloud scheduling,
-`job_fetcher.lambda_handler.handler` accepts the same JSON object as an
-invocation event. Logs are structured JSON on stdout; the runner continues past
-site failures, summarizes results, and exits nonzero if any site or posting
-failed. See [job_fetcher/README.md](./job_fetcher/README.md) for the config
-shape, adapter contract, test commands, and operational details.
+Run it once by hand:
+
+```sh
+PYTHONPATH=src uv run --no-dev --env-file ../.env python -m job_fetcher \
+  < ../job-fetcher-config.json
+```
+
+To run it on a schedule, create `~/.config/systemd/user/job-fetcher.service`:
+
+```ini
+[Unit]
+Description=Next Role job fetcher
+After=next-role.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/next-role/job_fetcher
+EnvironmentFile=%h/next-role/.env
+Environment=PYTHONPATH=src
+StandardInput=file:%h/next-role/job-fetcher-config.json
+ExecStart=%h/next-role/job_fetcher/.venv/bin/python -m job_fetcher
+```
+
+and `~/.config/systemd/user/job-fetcher.timer`:
+
+```ini
+[Unit]
+Description=Run the Next Role job fetcher daily
+
+[Timer]
+OnCalendar=*-*-* 07:00
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target
+```
+
+Then enable the timer with `systemctl --user enable --now job-fetcher.timer`.
+`Persistent=true` runs a missed fetch after the Pi was off. Logs are structured
+JSON in `journalctl --user -u job-fetcher`. The runner continues past site
+failures, summarizes results, and exits nonzero if any site or posting failed,
+which systemd records as a failed run. A future cloud deployment can call
+`job_fetcher.lambda_handler.handler` with the same JSON object as the event. See
+[job_fetcher/README.md](./job_fetcher/README.md) for the config shape, adapter
+contract, test commands, and operational details.
 
 ### Browser bookmarklet
 

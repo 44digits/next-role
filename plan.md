@@ -2,9 +2,9 @@
 
 ## Problem and approach
 
-Build a containerized Python web application for organizing job opportunities, application progress, job-related PDFs, company contacts, interactions, and search/analytics. Provide a drag-and-drop kanban board with jobs grouped by their current application status. Start with manually entered job links; keep the design cloud-migration friendly without adding job-site scraping to the first release.
+Build a Python web application for organizing job opportunities, application progress, job-related PDFs, company contacts, interactions, and search/analytics. Provide a drag-and-drop kanban board with jobs grouped by their current application status. Start with manually entered job links; keep the design small enough to self-host on a low-end 32-bit Raspberry Pi without building automated job discovery into the first release.
 
-Use Django for its integrated data modeling, forms, authentication foundation, and admin; PostgreSQL for relational data; and server-rendered pages for a focused CRUD-oriented first release. Package the application with Docker and persist PostgreSQL data and uploaded PDFs in named Docker volumes outside their containers, behind a storage abstraction so object storage can be introduced later.
+Use Django for its integrated data modeling, forms, authentication foundation, and admin; SQLite for relational data; and server-rendered pages for a focused CRUD-oriented first release. Run the application directly from the command line with `uv` and Gunicorn, supervised by systemd, with no container runtime. Keep the SQLite database and uploaded PDFs on the host's persistent storage, behind a storage abstraction so object storage can be introduced later.
 
 ## Database relationship diagram
 
@@ -121,8 +121,8 @@ erDiagram
   - Provide a detailed job view with company and position details, attached documents with PDF preview, associated contacts, and a chronological feed combining status changes and interactions.
   - Provide a confirmed delete action on the job detail page that removes the job and its related records and uploaded PDF files.
   - Do not store job location, description, or salary range; store job and company URLs as related links rather than columns on their parent records.
-- **Scraper integration**
-  - Provide an authenticated REST API for the companion application to submit job postings as new jobs in the Job found stage, resolving an existing company or creating it when needed.
+- **API integrations**
+  - Provide an authenticated REST API for integrations, such as the job fetcher, to submit job postings as new jobs in the Job found stage, resolving an existing company or creating it when needed.
   - Authenticate with Django REST Framework token authentication using a dedicated non-staff service account limited to the job-ingestion endpoint. Send credentials in the `Authorization: Token <service-token>` header over HTTPS; store the token in deployment secrets and revoke or rotate it manually because tokens do not expire automatically.
   - Compare submitted job posting URLs with existing job posting URLs; an exact match is an existing job, while a different URL is accepted without additional duplicate checks.
   - Example JSON payload:
@@ -168,13 +168,13 @@ erDiagram
 
 - **Foundation and data model**
 
-   1. Establish the Django project, containerized development setup, and PostgreSQL configuration.
+   1. Establish the Django project, `uv`-managed development setup, and SQLite configuration.
    2. Extend the data model for interaction types, contact last-contacted dates, document text extraction, and analytics; add migrations and relationship validation.
 
 - **Core workflows**
 
    <ol start="3">
-   <li>Implement the job, company, and contact workflows, including a drag-and-drop status board, detailed job activity feed, filterable contact directory, and authenticated REST ingestion for the companion scraper.</li>
+   <li>Implement the job, company, and contact workflows, including a drag-and-drop status board, detailed job activity feed, filterable contact directory, and an authenticated REST API for integrations.</li>
    <li>Implement global quick interaction logging.</li>
    </ol>
 
@@ -188,13 +188,13 @@ erDiagram
 - **Verification and documentation**
 
    <ol start="7">
-   <li>Add focused tests and setup/usage documentation; verify the containerized app and core workflows.</li>
+   <li>Add focused tests and setup/usage documentation; verify the app and core workflows.</li>
    </ol>
 
 ## Notes and considerations
 
 - **Deployment and extensibility**
-  - Keep application configuration externalized for future cloud deployment; do not bind the design to a particular cloud provider.
+  - Keep application configuration externalized in environment variables so the same code runs in local development and on the Raspberry Pi; do not bind the design to a particular hosting provider.
 - **Application stages**
   - Use a controlled, code-defined stage vocabulary of Job Found, Applied, Acknowledged, Recruiter Screen, Interview, Offer Extended, and Rejected.
   - Preserve historical transitions rather than only overwriting the current stage.
@@ -216,3 +216,84 @@ erDiagram
   - Store file bytes in the configured storage backend.
   - Extract searchable text from PDFs with pdfplumber.
   - Retain the uploaded PDF as the source of truth.
+
+## Change: command-line deployment on a 32-bit Raspberry Pi
+
+### Problem and approach
+
+The app is hosted on a low-end Raspberry Pi running a 32-bit OS on a home
+network. Docker Compose and PostgreSQL cost memory and SD-card writes that a
+1 GB (or 512 MB) board cannot spare, and Docker adds little for a single-user
+app on one machine. The database has already moved to SQLite.
+
+Remove the Docker infrastructure and run everything from the command line:
+`uv` installs Python 3.13 and the locked dependencies into the project's
+`.venv`, Gunicorn serves the Django app, and systemd user units keep the web
+server running and schedule the job fetcher. Data lives in the checkout's
+git-ignored `db.sqlite3` and `media/`.
+
+### Decisions
+
+- **Target hardware**: ARMv7 boards (Raspberry Pi 2, 3, or Zero 2 W) running
+  32-bit Raspberry Pi OS Lite. ARMv6 boards (Pi 1, Zero, Zero W) are out of
+  scope: neither `uv`-managed Python builds nor most binary wheels exist for
+  ARMv6.
+- **Python and dependencies**: keep `uv` and the lockfiles; `uv` installs a
+  managed Python 3.13 for ARMv7. Verified against `uv.lock`:
+  - `psycopg-binary` has no ARMv7 wheel and no source distribution, so
+    `uv sync` fails while `psycopg[binary]` is a dependency. Remove it.
+  - Pillow (pulled in by pdfplumber) and cffi (pulled in by cryptography via
+    pdfminer.six) have no ARMv7 wheels and build from source on the Pi. Document
+    the build packages (`build-essential`, `libffi-dev`, `libjpeg-dev`,
+    `zlib1g-dev`) and expect a slow first `uv sync`.
+  - cryptography, pypdfium2, charset-normalizer, and ruff ship ARMv7 wheels;
+    everything else is pure Python.
+- **Database**: SQLite only. Remove the PostgreSQL settings branch (`DB_HOST`
+  and related variables) along with the driver.
+- **Web server**: Gunicorn with WhiteNoise for static files, 2 sync workers
+  (1 on 512 MB boards) and `--max-requests` to cap memory growth after PDF text
+  extraction. A systemd user service (with lingering enabled) starts it at boot
+  and restarts it on failure.
+- **HTTP on the home network**: production settings currently force HTTPS
+  whenever `DJANGO_DEBUG` is false. Add a `DJANGO_HTTPS` setting (default
+  `true`) that gates the SSL redirect, secure cookies, and HSTS so the Pi can
+  serve plain HTTP on a trusted LAN. Do not expose it to the internet; use a VPN
+  such as Tailscale or WireGuard for remote access.
+- **Configuration**: keep environment variables, loaded from the project's
+  git-ignored `.env` by systemd (`EnvironmentFile=`) and by `uv run --env-file`
+  for management commands.
+- **Job fetcher**: run it as a plain process from its own `uv` environment,
+  scheduled by a systemd user timer (`Persistent=true`) that feeds the JSON
+  configuration on standard input. It still talks to the tracker only through
+  the job-import API.
+- **Backups**: a nightly SQLite `.backup` plus a copy of `media/` to another
+  machine.
+
+### Todos
+
+1. Delete `Dockerfile`, `.dockerignore`, `compose.yaml`, `job_fetcher/Dockerfile`,
+   and `job_fetcher/.dockerignore`.
+2. Remove `psycopg[binary]` from `pyproject.toml`, re-lock with `uv lock`, and
+   remove the PostgreSQL branch from `config/settings.py`.
+3. Add the `DJANGO_HTTPS` setting and tests for both values.
+4. Replace `.env.example` with Pi production values (`DJANGO_DEBUG=false`,
+   `DJANGO_HTTPS=false`, LAN host names and origins, and
+   `JOB_IMPORT_API_URL=http://127.0.0.1:8000`); drop `WEB_PORT`.
+5. Add `db.sqlite3-wal` and `db.sqlite3-shm` to `.gitignore` (WAL mode creates
+   them next to the database).
+6. Verify on the Pi: `uv sync --no-dev --locked` completes, migrations and
+   `collectstatic` run, the Gunicorn service survives a reboot, PDF upload and
+   text extraction work, and the fetcher timer imports a posting.
+7. Move the existing data from the Docker host (`data/db/db.sqlite3` and
+   `data/media/`) to the Pi checkout's `db.sqlite3` and `media/`.
+
+### Risks and open questions
+
+- Building Pillow and cffi from source on a Pi 3 can take tens of minutes and
+  needs free memory; zram swap helps. If it proves too slow, evaluate piwheels'
+  prebuilt ARMv7 wheels, which would need `uv` index configuration and a lock
+  that includes them.
+- `cryptography`'s ARMv7 wheel requires glibc 2.31 or newer, which current
+  Raspberry Pi OS releases provide.
+- SD-card wear: prefer a high-endurance card or USB storage, keep logs in RAM
+  (`journald` `Storage=volatile` or log2ram), and mount with `noatime`.

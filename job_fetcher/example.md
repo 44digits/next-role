@@ -120,7 +120,7 @@ The CLI automatically discovers adapter modules in the top-level
 `adapters/json_feed.py`; no edits to `cli.py` are needed. On startup, the CLI
 imports each `.py` file whose name does not start with `_` and calls its
 `register(registry)` function. The directory is Git-ignored, so the module must
-be present in your local working tree and Docker build context.
+be present in the working tree on each machine that runs the fetcher.
 
 ## Example configuration
 

@@ -1,6 +1,6 @@
 # Job Fetcher
 
-The fetcher is a separate, one-shot Python container. It reads a JSON
+The fetcher is a separate, one-shot Python command-line program. It reads a JSON
 configuration from standard input, fetches listings through registered site
 adapters, filters them, and submits matches to the authenticated Next Role
 job-import API. It does not connect to the tracker database or run its own
@@ -20,7 +20,8 @@ are passed to that adapter for site-specific fields such as country or location.
 `max_pages` defaults to 100 and bounds pagination. Site adapters are Python
 modules in the project-level `adapters/` directory; each module must define a
 `register(registry)` function. The directory is Git-ignored, so adapter code is
-local to the working tree and must be present in the Docker build context.
+local to the working tree and must be copied to each machine that runs the
+fetcher.
 
 Example configuration (replace the adapter identifier after an adapter has
 been implemented):
@@ -61,23 +62,20 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 ```
 
-Start the tracker services, create a scraper service user's API token as
-described in the root README, export the token, and pipe your JSON configuration
+Start the tracker app, create a scraper service user's API token as described in
+the root README, export the API URL and token, and pipe your JSON configuration
 file through standard input:
 
 ```sh
-cd ..
-docker compose up --build -d
+export JOB_IMPORT_API_URL='http://127.0.0.1:8000'
 export JOB_IMPORT_API_TOKEN='replace-with-service-token'
-docker compose --profile job-fetcher build job_fetcher
-docker compose --profile job-fetcher run --rm -T --no-deps job_fetcher \
+PYTHONPATH=src uv run --no-dev python -m job_fetcher \
   < /path/to/job-fetcher-config.json
 ```
 
-Use the same command from host cron for local scheduling. The JSON file stays on
-the host and is piped to the container; it is not mounted. The API token is
-provided separately through the environment and should be stored in a deployment
-secret in cloud environments.
+On the Raspberry Pi, the root README's systemd timer runs the same command on a
+schedule, reading the URL and token from the project's `.env` file. The API
+token is kept separate from the JSON configuration and out of Git.
 
 For a future Lambda deployment, `job_fetcher.lambda_handler.handler(event,
 context)` accepts the event as the same JSON configuration object. A scheduled
