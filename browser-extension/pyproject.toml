@@ -7,3 +7,8 @@ dependencies = []
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = [
+    "selenium>=4.54.0",
+]

@@ -94,12 +94,16 @@ built code.
 ## Tests
 
 The tests serve synthetic job pages from `tests/fixtures/` over local HTTP.
-They run the built bookmarklet in headless Chromium with `window.open` stubbed,
-and check the import URL it would open:
+They run the built bookmarklet in headless Chromium and headless Firefox with
+`window.open` stubbed, and check the import URL it would open:
 
 ```sh
 uv run python -m unittest discover -s tests -v
 ```
 
-Set `CHROMIUM` to use a different browser binary. The browser tests are
-skipped if Chromium isn't installed.
+Chromium is run directly. Firefox is driven through Selenium, a dev dependency
+that `uv sync` and `uv run` install. On first run, Selenium downloads
+geckodriver to `~/.cache/selenium` if it isn't already on `PATH`.
+
+Set `CHROMIUM` or `FIREFOX` to use a different browser binary. Each browser's
+tests are skipped if that browser isn't installed.

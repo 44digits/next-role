@@ -1,4 +1,4 @@
-"""End-to-end tests for the built bookmarklet, run in headless Chromium.
+"""End-to-end tests for the built bookmarklet, run in headless Chromium and Firefox.
 
 Run from browser-extension/:
     uv run python -m unittest discover -s tests
@@ -6,7 +6,8 @@ Run from browser-extension/:
 Each test serves a fixture page over local HTTP, appends the built
 bookmarklet (decoded from its javascript: URL, so the real artifact is
 tested) with window.open and alert stubbed, and reads back what it did.
-Set CHROMIUM to choose the browser binary.
+Set CHROMIUM or FIREFOX to choose a browser binary. Firefox is driven
+through Selenium, which fetches geckodriver on first use if it isn't on PATH.
 """
 
 import html
@@ -29,12 +30,21 @@ sys.path.insert(0, str(ROOT))
 
 import build_bookmarklet  # noqa: E402
 
+try:
+    from selenium import webdriver
+    from selenium.webdriver.common.by import By
+except ImportError:  # pragma: no cover - selenium is a dev dependency
+    webdriver = None
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ORIGIN = "https://next-role.test"
 CHROMIUM = (
     os.environ.get("CHROMIUM")
     or shutil.which("chromium")
     or shutil.which("google-chrome")
+)
+FIREFOX = (
+    os.environ.get("FIREFOX") or shutil.which("firefox") or shutil.which("firefox-esr")
 )
 
 STUBS = """<script>
@@ -72,14 +82,15 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-@unittest.skipUnless(CHROMIUM, "Chromium is not installed")
-class BookmarkletTests(unittest.TestCase):
+class BookmarkletCases:
+    """Browser-independent cases; subclasses implement load_result()."""
+
     @classmethod
     def setUpClass(cls):
+        super().setUpClass()
         cls.tmp = tempfile.TemporaryDirectory()
         cls.pages = Path(cls.tmp.name) / "pages"
         cls.pages.mkdir()
-        cls.profile = Path(cls.tmp.name) / "profile"
         url = build_bookmarklet.build_url(ORIGIN)
         cls.code = unquote(url.removeprefix("javascript:"))
         handler = partial(QuietHandler, directory=str(cls.pages))
@@ -92,6 +103,11 @@ class BookmarkletTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.tmp.cleanup()
+        super().tearDownClass()
+
+    def load_result(self, page_url):
+        """Load page_url and return the text of the #nextrole-result element."""
+        raise NotImplementedError
 
     def run_page(self, fixture, query="", setup=""):
         page = (FIXTURES / fixture).read_text()
@@ -99,25 +115,7 @@ class BookmarkletTests(unittest.TestCase):
         name = f"{self.id().rsplit('.', 1)[-1]}-{fixture}"
         (self.pages / name).write_text(page.replace("</body>", injected + "</body>"))
         page_url = f"{self.base}/{name}{query}"
-        result = subprocess.run(
-            [
-                CHROMIUM,
-                "--headless",
-                "--disable-gpu",
-                "--no-first-run",
-                f"--user-data-dir={self.profile}",
-                "--dump-dom",
-                page_url,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        match = re.search(r'<pre id="nextrole-result">(.*?)</pre>', result.stdout, re.S)
-        self.assertIsNotNone(
-            match, f"No result in page output:\n{result.stderr[-2000:]}"
-        )
-        calls = json.loads(html.unescape(match.group(1)))
+        calls = json.loads(self.load_result(page_url))
         self.assertEqual(calls["errors"], [])
         return calls, page_url
 
@@ -187,6 +185,62 @@ class BookmarkletTests(unittest.TestCase):
         )
         self.assertEqual(len(calls["alert"]), 1)
         self.assertIn("Allow pop-ups", calls["alert"][0])
+
+
+@unittest.skipUnless(CHROMIUM, "Chromium is not installed")
+class ChromiumBookmarkletTests(BookmarkletCases, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.profile = Path(cls.tmp.name) / "chromium-profile"
+
+    def load_result(self, page_url):
+        result = subprocess.run(
+            [
+                CHROMIUM,
+                "--headless",
+                "--disable-gpu",
+                "--no-first-run",
+                f"--user-data-dir={self.profile}",
+                "--dump-dom",
+                page_url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        match = re.search(r'<pre id="nextrole-result">(.*?)</pre>', result.stdout, re.S)
+        self.assertIsNotNone(
+            match, f"No result in page output:\n{result.stderr[-2000:]}"
+        )
+        return html.unescape(match.group(1))
+
+
+@unittest.skipUnless(FIREFOX, "Firefox is not installed")
+@unittest.skipUnless(webdriver, "Selenium is not installed (uv sync installs it)")
+class FirefoxBookmarkletTests(BookmarkletCases, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        options = webdriver.FirefoxOptions()
+        options.add_argument("-headless")
+        options.binary_location = FIREFOX
+        try:
+            cls.driver = webdriver.Firefox(options=options)
+        except Exception:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        driver = getattr(cls, "driver", None)
+        if driver is not None:
+            driver.quit()
+        super().tearDownClass()
+
+    def load_result(self, page_url):
+        self.driver.get(page_url)
+        return self.driver.find_element(By.ID, "nextrole-result").text
 
 
 class BuildTests(unittest.TestCase):
