@@ -7,7 +7,10 @@
       <h1>Jobs board</h1>
       <p>Track each opportunity from discovery through its current stage.</p>
     </div>
-    <a class="button primary" href="{% url 'job_create' %}">Add job</a>
+    <div class="form-actions">
+      <a class="button" href="{% url 'bookmarklet' %}">Import bookmarklet</a>
+      <a class="button primary" href="{% url 'job_create' %}">Add job</a>
+    </div>
   </div>
   <div class="kanban">
     {% for column in columns %}

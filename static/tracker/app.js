@@ -1,4 +1,13 @@
 document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-close-window]").forEach((button) => {
+    button.addEventListener("click", () => {
+      window.close();
+      // Browsers only let scripts close windows that scripts opened. If the
+      // import page was opened as a normal tab, go to the board instead.
+      setTimeout(() => window.location.assign("/"), 200);
+    });
+  });
+
   const dialog = document.querySelector("#quick-interaction-dialog");
   const contactSelect = dialog?.querySelector("[name=contact]");
   const jobSelect = dialog?.querySelector("[data-dependent-job]");

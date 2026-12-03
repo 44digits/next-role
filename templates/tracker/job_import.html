@@ -1,0 +1,49 @@
+{% extends "tracker/base.html" %}
+
+{% block title %}Import job - Next Role{% endblock %}
+{% block topbar %}
+  <header class="topbar compact">
+    <a class="brand" href="{% url 'board' %}" target="_blank" rel="noopener">Next Role</a>
+  </header>
+{% endblock %}
+{% block content %}
+  <section class="panel import-panel">
+    <h1>Import job</h1>
+    {% if known.outcome == "existing" %}
+      <div class="message notice" data-import-known="existing">
+        Already tracked:
+        <a href="{% url 'job_detail' known.job.pk %}" target="_blank" rel="noopener">{{ known.job.title }} at {{ known.job.company.name }}</a>.
+        Submitting attaches the PDF, if you add one, to that job and creates nothing else.
+      </div>
+    {% elif known.outcome == "deleted" %}
+      <div class="message error" data-import-known="deleted">
+        A job with this posting URL was deleted, so it can't be imported again.
+        {% if request.user.is_staff %}
+          To allow it, remove the URL from
+          <a href="{% url 'admin:tracker_deletedjobposting_changelist' %}?q={{ form.posting_url.value|urlencode }}" target="_blank" rel="noopener">Deleted job postings</a>.
+        {% else %}
+          An admin can re-enable it under Deleted job postings.
+        {% endif %}
+      </div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" class="import-form">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}
+        <p>
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<span class="helptext muted">{{ field.help_text }}</span>{% endif %}
+          {{ field.errors }}
+        </p>
+      {% endfor %}
+      <datalist id="company-options">
+        {% for name in company_names %}<option value="{{ name }}">{% endfor %}
+      </datalist>
+      <div class="form-actions">
+        <button class="button primary" type="submit">{% if known.outcome == "existing" %}Attach PDF{% else %}Import job{% endif %}</button>
+        <button class="button" type="button" data-close-window>Cancel</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

@@ -1,0 +1,14 @@
+[project]
+name = "next-role-browser-extension"
+version = "0.1.0"
+description = "Build and test tooling for the next-role import bookmarklet"
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "selenium>=4.54.0",
+]

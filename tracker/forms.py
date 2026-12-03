@@ -11,6 +11,7 @@ from .models import (
     JobLink,
     sanitize_extracted_text,
 )
+from .posting_urls import normalize_posting_url
 
 
 class StyledModelForm(forms.ModelForm):
@@ -207,6 +208,33 @@ class InteractionForm(StyledModelForm):
         return cleaned_data
 
 
+def extract_pdf_text(upload):
+    """Validate an uploaded PDF and return its extracted text."""
+    import pdfplumber
+    from pdfminer.pdfdocument import PDFEncryptionError, PDFPasswordIncorrect
+    from pdfminer.pdfparser import PDFSyntaxError
+
+    for validator in JobDocument._meta.get_field("file").validators:
+        validator(upload)
+    upload.seek(0)
+    try:
+        with pdfplumber.open(upload) as pdf:
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages).strip()
+            return sanitize_extracted_text(text)
+    except (
+        PDFEncryptionError,
+        PDFPasswordIncorrect,
+        PDFSyntaxError,
+        ValueError,
+        OSError,
+    ) as exc:
+        raise forms.ValidationError(
+            f"{upload.name} could not be read as a PDF."
+        ) from exc
+    finally:
+        upload.seek(0)
+
+
 class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True
 
@@ -235,36 +263,9 @@ class JobDocumentUploadForm(forms.Form):
     )
 
     def clean_files(self):
-        import pdfplumber
-        from pdfminer.pdfdocument import PDFEncryptionError, PDFPasswordIncorrect
-        from pdfminer.pdfparser import PDFSyntaxError
-
-        files = self.cleaned_data["files"]
-        extracted = []
-        for upload in files:
-            for validator in JobDocument._meta.get_field("file").validators:
-                validator(upload)
-            upload.seek(0)
-            try:
-                with pdfplumber.open(upload) as pdf:
-                    text = "\n".join(
-                        page.extract_text() or "" for page in pdf.pages
-                    ).strip()
-                    text = sanitize_extracted_text(text)
-            except (
-                PDFEncryptionError,
-                PDFPasswordIncorrect,
-                PDFSyntaxError,
-                ValueError,
-                OSError,
-            ) as exc:
-                raise forms.ValidationError(
-                    f"{upload.name} could not be read as a PDF."
-                ) from exc
-            finally:
-                upload.seek(0)
-            extracted.append((upload, text))
-        return extracted
+        return [
+            (upload, extract_pdf_text(upload)) for upload in self.cleaned_data["files"]
+        ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -300,3 +301,70 @@ class DocumentSearchForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["query"].widget.attrs["class"] = "input"
+
+
+class JobImportForm(forms.Form):
+    """Create a job from a posting the user is viewing (bookmarklet import)."""
+
+    title = forms.CharField(label="Job title", max_length=200)
+    posting_url = forms.URLField(
+        label="Job posting URL", max_length=200, assume_scheme="https"
+    )
+    company = forms.CharField(label="Company name", max_length=200)
+    company_url = forms.URLField(
+        label="Company website",
+        max_length=200,
+        required=False,
+        assume_scheme="https",
+        help_text="Required when the company is new to next-role.",
+    )
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    description_pdf = forms.FileField(
+        label="Job description PDF",
+        required=False,
+        help_text="Optional. Print the job page to PDF and attach it here.",
+        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,application/pdf"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.existing_company = None
+        self.pdf_text = ""
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "input")
+        self.fields["company"].widget.attrs["list"] = "company-options"
+        self.fields["company"].widget.attrs["autocomplete"] = "off"
+
+    def clean_posting_url(self):
+        return normalize_posting_url(self.cleaned_data["posting_url"])
+
+    def clean_company(self):
+        name = " ".join(self.cleaned_data["company"].split())
+        self.existing_company = Company.objects.filter(name__iexact=name).first()
+        return self.existing_company.name if self.existing_company else name
+
+    def clean_description_pdf(self):
+        upload = self.cleaned_data.get("description_pdf")
+        if upload:
+            self.pdf_text = extract_pdf_text(upload)
+        return upload
+
+    def clean(self):
+        cleaned_data = super().clean()
+        company = cleaned_data.get("company")
+        posting_url = cleaned_data.get("posting_url")
+        # An already-tracked posting creates nothing, so it needs no new company.
+        tracked = bool(posting_url) and (
+            Job.objects.filter(links__url=posting_url).exists()
+        )
+        if (
+            company
+            and not tracked
+            and not self.existing_company
+            and not cleaned_data.get("company_url")
+        ):
+            self.add_error(
+                "company_url",
+                f"Add the company's website: {company} is a new company.",
+            )
+        return cleaned_data

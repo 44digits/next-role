@@ -1,0 +1,27 @@
+{% extends "tracker/base.html" %}
+
+{% block title %}Job imported - Next Role{% endblock %}
+{% block topbar %}
+  <header class="topbar compact">
+    <a class="brand" href="{% url 'board' %}" target="_blank" rel="noopener">Next Role</a>
+  </header>
+{% endblock %}
+{% block content %}
+  <section class="panel import-panel">
+    {% if created %}
+      <h1>Job imported</h1>
+      <p><strong>{{ job.title }}</strong> at {{ job.company.name }} is on the board in Job found.</p>
+    {% else %}
+      <h1>Already tracked</h1>
+      <p><strong>{{ job.title }}</strong> at {{ job.company.name }} was already in next-role; no new job was created.</p>
+    {% endif %}
+    {% if pdf_attached %}
+      <p>The job description PDF was attached.</p>
+    {% endif %}
+    <div class="form-actions">
+      <a class="button primary" href="{% url 'job_detail' job.pk %}" target="_blank" rel="noopener">Open job</a>
+      <a class="button" href="{% url 'board' %}" target="_blank" rel="noopener">Open board</a>
+      <button class="button" type="button" data-close-window>Close window</button>
+    </div>
+  </section>
+{% endblock %}
