@@ -284,7 +284,7 @@ in `~/.local/share/next-role/` (`db.sqlite3` and `media/`).
 - [ ] Verify on the Pi: `uv sync --no-dev --locked` completes, migrations and
       `collectstatic` run, the Gunicorn service survives a reboot, PDF upload and
       text extraction work, and the fetcher timer imports a posting.
-- [ ] Move the existing data from the Docker host (`data/db/db.sqlite3` and
+- [x] Move the existing data from the Docker host (`data/db/db.sqlite3` and
       `data/media/`) to `~/.local/share/next-role/` on the Pi.
 
 ### Risks and open questions
