@@ -105,11 +105,6 @@ class ContactFilterForm(forms.Form):
 class JobForm(StyledModelForm):
     posting_url = forms.URLField(label="Job posting URL")
     status = forms.ChoiceField(choices=Job.Status.choices)
-    contacts = forms.ModelMultipleChoiceField(
-        queryset=Contact.objects.none(),
-        required=False,
-        widget=forms.CheckboxSelectMultiple,
-    )
 
     class Meta:
         model = Job
@@ -117,19 +112,12 @@ class JobForm(StyledModelForm):
             "company",
             "title",
             "notes",
-            "contacts",
         ]
         widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["contacts"].queryset = Contact.objects.select_related("company")
-        if self.is_bound and self.data.get("company"):
-            self.fields["contacts"].queryset = self.fields["contacts"].queryset.filter(
-                company_id=self.data.get("company")
-            )
         if self.instance.pk:
-            self.fields["contacts"].initial = self.instance.contacts.all()
             self.initial["status"] = self.instance.status
             link = self.instance.links.filter(label="Job posting").first()
             link = link or self.instance.links.first()
@@ -157,15 +145,6 @@ class JobForm(StyledModelForm):
                 )
         return job
 
-    def clean_contacts(self):
-        contacts = self.cleaned_data["contacts"]
-        company = self.cleaned_data.get("company")
-        if company and any(contact.company_id != company.pk for contact in contacts):
-            raise forms.ValidationError(
-                "Each selected contact must belong to the job's company."
-            )
-        return contacts
-
 
 class JobLinkForm(StyledModelForm):
     class Meta:
@@ -190,22 +169,11 @@ class InteractionForm(StyledModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["contact"].queryset = Contact.objects.select_related("company")
-        contact_id = (
-            self.data.get("contact") if self.is_bound else self.initial.get("contact")
+        self.fields["job"].queryset = Job.objects.select_related("company").order_by(
+            "company__name", "title"
         )
-        self.fields["job"].queryset = (
-            Job.objects.filter(contacts__pk=contact_id).distinct()
-            if contact_id
-            else Job.objects.all()
-        )
-
-    def clean(self):
-        cleaned_data = super().clean()
-        contact = cleaned_data.get("contact")
-        job = cleaned_data.get("job")
-        if contact and job and not job.contacts.filter(pk=contact.pk).exists():
-            self.add_error("job", "Choose a job linked to this contact.")
-        return cleaned_data
+        self.fields["job"].required = False
+        self.fields["job"].empty_label = "— No job —"
 
 
 def extract_pdf_text(upload):

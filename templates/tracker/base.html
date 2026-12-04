@@ -46,9 +46,10 @@
             <p><label for="{{ quick_interaction_form.contact.id_for_label }}">Contact</label>{{ quick_interaction_form.contact }}</p>
             <p>
               <label for="{{ quick_interaction_form.job.id_for_label }}">Job</label>
-              <select name="job" id="{{ quick_interaction_form.job.id_for_label }}" class="input" data-dependent-job required>
+              <select name="job" id="{{ quick_interaction_form.job.id_for_label }}" class="input">
+                <option value="">— No job —</option>
                 {% for job in quick_interaction_form.fields.job.queryset %}
-                  <option value="{{ job.pk }}" data-contact-ids="{% for contact in job.contacts.all %}{{ contact.pk }}{% if not forloop.last %},{% endif %}{% endfor %}">{{ job.title }} — {{ job.company.name }}</option>
+                  <option value="{{ job.pk }}">{{ job.title }} — {{ job.company.name }}</option>
                 {% endfor %}
               </select>
             </p>

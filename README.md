@@ -210,12 +210,15 @@ Gunicorn behind an HTTPS reverse proxy that sets `X-Forwarded-Proto`.
 There is no public registration flow. Create the initial user with Django's
 `createsuperuser` command. All tracker pages require authentication.
 
-Each job belongs to a company, has one or more related links, and may have zero
-or more contacts from that company. Each company has one or more related links.
-A contact may be related to multiple jobs. Job status is stored only in status
-history, which also supplies found/applied dates for reporting. Every interaction
-belongs to one job and may optionally involve a contact; if a contact is chosen,
-it must be associated with that job. Interactions do not track direction.
+Each job belongs to one company, the employer, and has one or more related
+links. Each company has one or more related links. Each contact belongs to one
+company, which may be a recruiting agency rather than an employer. Job status is
+stored only in status history, which also supplies found/applied dates for
+reporting. Interactions are what connect contacts to jobs: an interaction has a
+contact, a job, or both, and the contact and job may be from different companies,
+so an agency recruiter can be tied to the jobs they bring you. A job's contacts
+and a contact's jobs are the ones they share interactions with. Deleting a job
+keeps its interactions without a job. Interactions do not track direction.
 Each contact's last-contacted date is maintained from its interaction history.
 Uploaded PDFs and extracted text are stored separately so a future object-storage
 backend can replace local files.

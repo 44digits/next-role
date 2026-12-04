@@ -26,9 +26,9 @@
   <section class="panel">
     <h2>Related jobs</h2>
     <ul class="item-list">
-      {% for job in contact.jobs.all %}
-        <li><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a><span class="badge">{{ job.get_status_display }}</span></li>
-      {% empty %}<li class="muted">This contact is not linked to any jobs.</li>{% endfor %}
+      {% for job in contact.linked_jobs %}
+        <li><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a><span class="muted">{{ job.company.name }}</span><span class="badge">{{ job.get_status_display }}</span></li>
+      {% empty %}<li class="muted">No interactions with this contact on any job.</li>{% endfor %}
     </ul>
   </section>
   <section class="panel">
@@ -38,7 +38,7 @@
         <li>
           <strong>{{ interaction.get_kind_display }}</strong>
           <time>{{ interaction.occurred_at|date:"Y-m-d H:i" }}</time>
-          {% if interaction.job %}<a href="{% url 'job_detail' interaction.job_id %}">{{ interaction.job.title }}</a>{% endif %}
+          {% if interaction.job %}<a href="{% url 'job_detail' interaction.job_id %}">{{ interaction.job.title }}</a> <span class="muted">{{ interaction.job.company.name }}</span>{% endif %}
           {% if interaction.notes %}<p>{{ interaction.notes|linebreaksbr }}</p>{% endif %}
         </li>
       {% empty %}<li class="muted">No interactions recorded.</li>{% endfor %}

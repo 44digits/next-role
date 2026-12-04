@@ -21,13 +21,15 @@
             <h3><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a></h3>
             <p class="muted"><a href="{% url 'company_detail' job.company_id %}">{{ job.company.name }}</a></p>
             <p class="muted"><time datetime="{{ job.last_activity_at|date:'c' }}">{{ job.last_activity_at|date:"Y M d" }}</time></p>
-            {% if job.contacts.all %}
-              <p class="muted">Contacts:
-                {% for contact in job.contacts.all %}
-                  <a href="{% url 'contact_detail' contact.pk %}">{{ contact.full_name }}</a>{% if not forloop.last %}, {% endif %}
-                {% endfor %}
-              </p>
-            {% endif %}
+            {% with contacts=job.linked_contacts %}
+              {% if contacts %}
+                <p class="muted">Contacts:
+                  {% for contact in contacts %}
+                    <a href="{% url 'contact_detail' contact.pk %}">{{ contact.full_name }}</a>{% if contact.company_id != job.company_id %} ({{ contact.company.name }}){% endif %}{% if not forloop.last %}, {% endif %}
+                  {% endfor %}
+                </p>
+              {% endif %}
+            {% endwith %}
             <form method="post" action="{% url 'job_change_status' job.pk %}" class="status-form" data-status-form hidden>
               {% csrf_token %}
               <input type="hidden" name="next" value="{% url 'board' %}">

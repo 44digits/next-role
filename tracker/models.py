@@ -54,6 +54,14 @@ class Contact(models.Model):
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
 
+    def linked_jobs(self):
+        """Jobs this contact has an interaction on, most recently updated first."""
+        return (
+            Job.objects.filter(interactions__contact=self)
+            .select_related("company")
+            .distinct()
+        )
+
 
 class Job(models.Model):
     class Status(models.TextChoices):
@@ -68,9 +76,6 @@ class Job(models.Model):
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="jobs")
     title = models.CharField(max_length=200)
     notes = models.TextField(blank=True)
-    contacts = models.ManyToManyField(
-        Contact, through="JobContact", related_name="jobs", blank=True
-    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -82,6 +87,23 @@ class Job(models.Model):
 
     def __str__(self):
         return f"{self.title} at {self.company}"
+
+    def linked_contacts(self):
+        """Contacts with an interaction on this job, sorted by name.
+
+        Uses prefetched interactions (with their contacts) when present.
+        """
+        prefetched = getattr(self, "_prefetched_objects_cache", {}).get("interactions")
+        if prefetched is None:
+            return list(
+                Contact.objects.filter(interactions__job=self)
+                .select_related("company")
+                .distinct()
+            )
+        contacts = {i.contact_id: i.contact for i in prefetched if i.contact_id}
+        return sorted(
+            contacts.values(), key=lambda c: (c.last_name, c.first_name, c.pk)
+        )
 
     @property
     def status(self):
@@ -140,29 +162,6 @@ class JobStatusHistory(models.Model):
         return f"{self.job}: {self.get_to_status_display()}"
 
 
-class JobContact(models.Model):
-    job = models.ForeignKey(Job, on_delete=models.CASCADE)
-    contact = models.ForeignKey(Contact, on_delete=models.CASCADE)
-    added_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["job", "contact"], name="unique_job_contact"
-            )
-        ]
-
-    def clean(self):
-        if self.job_id and self.contact_id:
-            if self.job.company_id != self.contact.company_id:
-                raise ValidationError(
-                    {"contact": "A contact must belong to the job's company."}
-                )
-
-    def __str__(self):
-        return f"{self.contact} on {self.job}"
-
-
 class JobLink(models.Model):
     job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="links")
     label = models.CharField(max_length=120)
@@ -205,8 +204,10 @@ class Interaction(models.Model):
     )
     job = models.ForeignKey(
         Job,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         related_name="interactions",
+        null=True,
+        blank=True,
     )
     kind = models.CharField(max_length=16, choices=Kind.choices)
     occurred_at = models.DateTimeField(default=timezone.now)
@@ -216,20 +217,8 @@ class Interaction(models.Model):
         ordering = ["-occurred_at", "-pk"]
 
     def clean(self):
-        if self.job_id and self.contact_id:
-            if self.job.company_id != self.contact.company_id:
-                raise ValidationError(
-                    {"job": "The selected job must belong to the contact's company."}
-                )
-            if not self.job.contacts.filter(pk=self.contact_id).exists():
-                raise ValidationError(
-                    {
-                        "job": (
-                            "Link the contact to the job before logging "
-                            "this interaction."
-                        )
-                    }
-                )
+        if not self.job_id and not self.contact_id:
+            raise ValidationError("Choose a contact, a job, or both.")
 
     def save(self, *args, **kwargs):
         with transaction.atomic():
@@ -257,7 +246,9 @@ class Interaction(models.Model):
     def __str__(self):
         if self.contact_id:
             return f"{self.get_kind_display()} with {self.contact}"
-        return f"{self.get_kind_display()} for {self.job}"
+        if self.job_id:
+            return f"{self.get_kind_display()} for {self.job}"
+        return self.get_kind_display()
 
 
 def validate_pdf_upload(upload):

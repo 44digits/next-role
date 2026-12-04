@@ -22,7 +22,6 @@ from .models import (
     DeletedJobPosting,
     Interaction,
     Job,
-    JobContact,
     JobDocument,
     JobLink,
     JobStatusHistory,
@@ -85,17 +84,41 @@ class JobStatusHistoryTests(TestCase):
         self.assertEqual(job.status, Job.Status.FOUND)
         self.assertEqual(job.status_history.count(), 1)
 
-    def test_job_contact_must_belong_to_same_company(self):
-        other_company = Company.objects.create(name="Other Inc.")
-        contact = Contact.objects.create(
-            company=other_company, first_name="Pat", last_name="Person"
+    def test_interaction_can_join_agency_contact_to_another_companys_job(self):
+        agency = Company.objects.create(name="Acme Talent")
+        recruiter = Contact.objects.create(
+            company=agency, first_name="Pat", last_name="Person"
         )
-        association = JobContact(job=self.job, contact=contact)
+        interaction = Interaction(
+            job=self.job, contact=recruiter, kind=Interaction.Kind.PHONE
+        )
 
-        with self.assertRaisesMessage(
-            ValidationError, "must belong to the job's company"
-        ):
-            association.full_clean()
+        interaction.full_clean()
+        interaction.save()
+
+        self.assertEqual(self.job.linked_contacts(), [recruiter])
+        self.assertQuerySetEqual(recruiter.linked_jobs(), [self.job])
+
+    def test_interaction_needs_a_contact_or_a_job(self):
+        interaction = Interaction(kind=Interaction.Kind.OTHER)
+
+        with self.assertRaisesMessage(ValidationError, "contact, a job, or both"):
+            interaction.full_clean()
+
+    def test_linked_contacts_lists_each_contact_once(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Pat", last_name="Person"
+        )
+        Interaction.objects.create(
+            job=self.job, contact=contact, kind=Interaction.Kind.EMAIL
+        )
+        Interaction.objects.create(
+            job=self.job, contact=contact, kind=Interaction.Kind.PHONE
+        )
+        Interaction.objects.create(job=self.job, kind=Interaction.Kind.OTHER)
+
+        self.assertEqual(self.job.linked_contacts(), [contact])
+        self.assertQuerySetEqual(contact.linked_jobs(), [self.job])
 
     def test_interaction_keeps_last_contacted_date_in_sync(self):
         contact = Contact.objects.create(
@@ -224,13 +247,14 @@ class TrackerViewTests(TestCase):
         contact = Contact.objects.create(
             company=self.company, first_name="Casey", last_name="Recruiter"
         )
-        JobContact.objects.create(job=self.job, contact=contact)
         interaction = Interaction.objects.create(
             job=self.job,
             contact=contact,
             kind=Interaction.Kind.EMAIL,
         )
 
+        contact.refresh_from_db()
+        last_contacted_at = contact.last_contacted_at
         deleted_job_id = self.job.pk
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
@@ -266,16 +290,15 @@ class TrackerViewTests(TestCase):
                 self.assertFalse(
                     JobStatusHistory.objects.filter(job_id=self.job.pk).exists()
                 )
-                self.assertFalse(Interaction.objects.filter(pk=interaction.pk).exists())
+                interaction.refresh_from_db()
+                self.assertIsNone(interaction.job)
+                self.assertEqual(interaction.contact, contact)
                 self.assertFalse(JobDocument.objects.filter(pk=document.pk).exists())
                 self.assertFalse(document.file.storage.exists(file_name))
-                self.assertTrue(Contact.objects.filter(pk=contact.pk).exists())
+                contact.refresh_from_db()
+                self.assertEqual(contact.last_contacted_at, last_contacted_at)
 
-    def test_job_form_associates_company_contact(self):
-        contact = Contact.objects.create(
-            company=self.company, first_name="Casey", last_name="Recruiter"
-        )
-
+    def test_job_form_creates_job_with_posting_link(self):
         response = self.client.post(
             reverse("job_create"),
             {
@@ -283,13 +306,11 @@ class TrackerViewTests(TestCase):
                 "title": "Product engineer",
                 "posting_url": "https://example.com/jobs/product-engineer",
                 "status": Job.Status.FOUND,
-                "contacts": [contact.pk],
             },
         )
 
         created_job = Job.objects.get(title="Product engineer")
         self.assertRedirects(response, reverse("job_detail", args=[created_job.pk]))
-        self.assertQuerySetEqual(created_job.contacts.all(), [contact])
         self.assertTrue(
             created_job.links.filter(
                 label="Job posting",
@@ -341,7 +362,6 @@ class TrackerViewTests(TestCase):
         contact = Contact.objects.create(
             company=self.company, first_name="Casey", last_name="Recruiter"
         )
-        JobContact.objects.create(job=self.job, contact=contact)
 
         response = self.client.post(
             reverse("interaction_create", args=[contact.pk]),
@@ -366,7 +386,6 @@ class TrackerViewTests(TestCase):
         contact = Contact.objects.create(
             company=self.company, first_name="Taylor", last_name="Recruiter"
         )
-        JobContact.objects.create(job=self.job, contact=contact)
 
         response = self.client.post(
             reverse("quick_interaction"),
@@ -401,6 +420,70 @@ class TrackerViewTests(TestCase):
         self.assertIsNone(interaction.contact)
         self.assertEqual(interaction.job, self.job)
 
+    def test_agency_recruiter_interaction_shows_on_job_board_and_contact(self):
+        agency = Company.objects.create(name="Acme Talent")
+        recruiter = Contact.objects.create(
+            company=agency, first_name="Pat", last_name="Agent"
+        )
+
+        response = self.client.post(
+            reverse("quick_interaction"),
+            {
+                "contact": recruiter.pk,
+                "job": self.job.pk,
+                "kind": Interaction.Kind.PHONE,
+                "occurred_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+                "notes": "Recruiter call about the role.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("board"))
+        job_page = self.client.get(reverse("job_detail", args=[self.job.pk]))
+        self.assertContains(job_page, "Pat Agent")
+        self.assertContains(job_page, "Acme Talent")
+        board = self.client.get(reverse("board"))
+        self.assertContains(board, "Pat Agent</a> (Acme Talent)")
+        contact_page = self.client.get(reverse("contact_detail", args=[recruiter.pk]))
+        self.assertContains(contact_page, self.job.title)
+
+    def test_interaction_can_be_logged_without_a_job(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Old", last_name="Contact"
+        )
+
+        response = self.client.post(
+            reverse("quick_interaction"),
+            {
+                "contact": contact.pk,
+                "job": "",
+                "kind": Interaction.Kind.EMAIL,
+                "occurred_at": "2024-03-01T09:30",
+                "notes": "Old email about a role no longer tracked.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("board"))
+        interaction = Interaction.objects.get()
+        self.assertIsNone(interaction.job)
+        self.assertContains(
+            self.client.get(reverse("contact_detail", args=[contact.pk])),
+            "Old email about a role no longer tracked.",
+        )
+
+    def test_interaction_without_contact_or_job_is_rejected(self):
+        response = self.client.post(
+            reverse("quick_interaction"),
+            {
+                "contact": "",
+                "job": "",
+                "kind": Interaction.Kind.OTHER,
+                "occurred_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+
+        self.assertRedirects(response, reverse("board"))
+        self.assertFalse(Interaction.objects.exists())
+
     def test_contact_directory_filters_by_role_and_inactivity(self):
         stale = Contact.objects.create(
             company=self.company,
@@ -420,8 +503,6 @@ class TrackerViewTests(TestCase):
             last_name="Role",
             title="Engineer",
         )
-        JobContact.objects.create(job=self.job, contact=stale)
-        JobContact.objects.create(job=self.job, contact=recent)
         Interaction.objects.create(
             contact=stale,
             job=self.job,
@@ -525,7 +606,6 @@ class TrackerViewTests(TestCase):
         contact = Contact.objects.create(
             company=self.company, first_name="Jordan", last_name="Recruiter"
         )
-        JobContact.objects.create(job=applied, contact=contact)
         Interaction.objects.create(
             contact=contact,
             job=applied,

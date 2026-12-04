@@ -7,16 +7,10 @@ from .models import (
     DeletedJobPosting,
     Interaction,
     Job,
-    JobContact,
     JobDocument,
     JobLink,
     JobStatusHistory,
 )
-
-
-class ContactInline(admin.TabularInline):
-    model = JobContact
-    extra = 0
 
 
 class CompanyLinkInline(admin.TabularInline):
@@ -56,7 +50,7 @@ class JobAdmin(admin.ModelAdmin):
     list_display = ["title", "company", "status", "updated_at"]
     list_filter = ["company"]
     search_fields = ["title", "company__name"]
-    inlines = [JobLinkInline, ContactInline, JobStatusHistoryInline]
+    inlines = [JobLinkInline, JobStatusHistoryInline]
 
 
 @admin.register(Contact)

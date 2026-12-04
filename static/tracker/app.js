@@ -10,14 +10,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const dialog = document.querySelector("#quick-interaction-dialog");
   const contactSelect = dialog?.querySelector("[name=contact]");
-  const jobSelect = dialog?.querySelector("[data-dependent-job]");
+  const jobSelect = dialog?.querySelector("[name=job]");
 
   document.querySelectorAll("[data-open-interaction]").forEach((button) => {
     button.addEventListener("click", () => {
       if (!dialog) return;
       if (button.dataset.contactId) {
         contactSelect.value = button.dataset.contactId;
-        contactSelect.dispatchEvent(new Event("change"));
+      }
+      if (button.dataset.jobId) {
+        jobSelect.value = button.dataset.jobId;
       }
       dialog.showModal();
     });
@@ -26,19 +28,6 @@ document.addEventListener("DOMContentLoaded", () => {
   dialog?.querySelectorAll("[data-close-interaction]").forEach((button) => {
     button.addEventListener("click", () => dialog.close());
   });
-
-  const filterJobs = () => {
-    if (!contactSelect || !jobSelect) return;
-    for (const option of jobSelect.options) {
-      if (!option.value) continue;
-      const contactIds = (option.dataset.contactIds || "").split(",");
-      option.hidden =
-        Boolean(contactSelect.value) && !contactIds.includes(contactSelect.value);
-      if (option.hidden && option.selected) jobSelect.value = "";
-    }
-  };
-  contactSelect?.addEventListener("change", filterJobs);
-  filterJobs();
 
   let draggedCard = null;
   document.querySelectorAll("[data-job-card]").forEach((card) => {

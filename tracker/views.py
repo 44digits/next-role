@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Max, OuterRef, Q, Subquery
+from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import TruncWeek
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -44,7 +44,13 @@ from .posting_urls import normalize_posting_url
 def board(request):
     jobs = (
         Job.objects.select_related("company")
-        .prefetch_related("contacts", "status_history")
+        .prefetch_related(
+            "status_history",
+            Prefetch(
+                "interactions",
+                queryset=Interaction.objects.select_related("contact__company"),
+            ),
+        )
         .annotate(latest_interaction_at=Max("interactions__occurred_at"))
     )
     jobs_by_status = {status: [] for status, _ in Job.Status.choices}
@@ -189,7 +195,13 @@ def bookmarklet(request):
 def job_detail(request, pk):
     job = get_object_or_404(
         Job.objects.select_related("company").prefetch_related(
-            "contacts", "links", "documents", "status_history", "interactions"
+            "links",
+            "documents",
+            "status_history",
+            Prefetch(
+                "interactions",
+                queryset=Interaction.objects.select_related("contact__company"),
+            ),
         ),
         pk=pk,
     )
@@ -207,7 +219,7 @@ def job_detail(request, pk):
             "kind": "interaction",
             "entry": entry,
         }
-        for entry in job.interactions.select_related("contact")
+        for entry in job.interactions.all()
     )
     activity.sort(key=lambda item: item["timestamp"], reverse=True)
     return render(
