@@ -29,13 +29,15 @@ def sample_summary():
     return RunSummary(
         companies=4,
         sites=4,
-        imported=3,
+        imported=4,
         failures=1,
         started_at=STARTED_AT,
         company_stats=[
             CompanyStats(name="beta Corp", found=2, new=1),
             CompanyStats(name="Zeta", found=5, new=2),
             CompanyStats(name="Alpha", found=2, new=0),
+            CompanyStats(name="Delta", found=4, new=1),
+            CompanyStats(name="gamma", found=2, new=0),
             CompanyStats(
                 name="Broken <Co>",
                 site_errors=[
@@ -61,15 +63,22 @@ class ReportTests(unittest.TestCase):
 
         self.assertIn("<title>next-role Job Fetcher 2026-12-03 06:05</title>", page)
         self.assertIn("<h1>next-role Job Fetcher 2026-12-03 06:05</h1>", page)
-        self.assertIn("Number of new jobs: <strong>3</strong>", page)
-        self.assertIn("Number of jobs found: <strong>9</strong>", page)
+        self.assertIn("Number of new jobs: <strong>4</strong>", page)
+        self.assertIn("Number of jobs found: <strong>15</strong>", page)
 
-    def test_companies_sorted_by_jobs_found_then_name(self):
+    def test_companies_sorted_by_new_jobs_then_jobs_found_then_name(self):
         page = render_report(sample_summary())
 
         positions = [
             page.index(f"<td>{name}</td>")
-            for name in ("Zeta", "Alpha", "beta Corp", "Broken &lt;Co&gt;")
+            for name in (
+                "Zeta",  # 2 new
+                "Delta",  # 1 new, 4 found
+                "beta Corp",  # 1 new, 2 found
+                "Alpha",  # 0 new, 2 found; name breaks the tie with gamma
+                "gamma",
+                "Broken &lt;Co&gt;",  # 0 new, 0 found
+            )
         ]
         self.assertEqual(positions, sorted(positions))
 

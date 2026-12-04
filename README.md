@@ -362,8 +362,8 @@ Each run writes one self-contained page named
 that directory, creating it if needed. The report shows:
 
 - the number of new jobs and the number of jobs found
-- every configured company, sorted by jobs found and then by name, with its
-  jobs found and new jobs
+- every configured company, sorted by new jobs, then jobs found, then name,
+  with its jobs found and new jobs
 - any site failures, with the site URL and error
 
 "Jobs found" counts postings that passed the company's keyword and location

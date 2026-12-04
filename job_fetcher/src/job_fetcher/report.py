@@ -53,8 +53,10 @@ def report_filename(started_at: datetime) -> str:
 
 
 def sorted_companies(stats: list[CompanyStats]) -> list[CompanyStats]:
-    """Most jobs found first, then alphabetical by name (case-insensitive)."""
-    return sorted(stats, key=lambda item: (-item.found, item.name.casefold()))
+    """Most new jobs first, then most jobs found, then name (case-insensitive)."""
+    return sorted(
+        stats, key=lambda item: (-item.new, -item.found, item.name.casefold())
+    )
 
 
 def render_report(summary: RunSummary) -> str:

@@ -98,8 +98,8 @@ local start time, and is a single self-contained page showing:
 
 - the heading `next-role Job Fetcher <date>`
 - the number of new jobs and the number of jobs found
-- every configured company, sorted by jobs found (most first) and then by
-  name, with its jobs found and new jobs
+- every configured company, sorted by new jobs (most first), then jobs
+  found (most first), then name, with its jobs found and new jobs
 - site failures, with each site's URL and error
 
 "Jobs found" counts postings that passed the company's keyword and location
