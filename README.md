@@ -338,9 +338,6 @@ WantedBy=timers.target
 ```
 
 Then enable the timer with `systemctl --user enable --now job-fetcher.timer`.
-To also write an optional HTML report for each run, append
-`--report-dir %h/.local/share/next-role/reports` to the `ExecStart` line (see
-the job fetcher README's "Run report" section).
 `Persistent=true` runs a missed fetch after the Pi was off. Logs are structured
 JSON in `journalctl --user -u job-fetcher`. The runner continues past site
 failures, summarizes results, and exits nonzero if any site or posting failed,
@@ -348,6 +345,40 @@ which systemd records as a failed run. A future cloud deployment can call
 `job_fetcher.lambda_handler.handler` with the same JSON object as the event. See
 [job_fetcher/README.md](./job_fetcher/README.md) for the config shape, adapter
 contract, test commands, and operational details.
+
+#### Run report (optional)
+
+The fetcher can also write an HTML report of each run. It is off by default;
+add `--report-dir DIR` to turn it on:
+
+```sh
+PYTHONPATH=src uv run --no-dev --env-file ../.env python -m job_fetcher \
+  --report-dir ~/.local/share/next-role/reports \
+  < ../job-fetcher-config.json
+```
+
+Each run writes one self-contained page named
+`next-role-job-fetcher_YYMMDD-HHMMSS.html` (the run's local start time) into
+that directory, creating it if needed. The report shows:
+
+- the number of new jobs and the number of jobs found
+- every configured company, sorted by jobs found and then by name, with its
+  jobs found and new jobs
+- any site failures, with the site URL and error
+
+"Jobs found" counts postings that passed the company's keyword and location
+filters; "new jobs" are the ones the tracker had not seen before. If the report
+can't be written, the run logs `report_failed` and exits nonzero. Open a report
+in any browser, or copy it off the Pi with `scp`.
+
+To write a report on each scheduled run, append
+`--report-dir %h/.local/share/next-role/reports` to the `ExecStart` line in
+`job-fetcher.service` (systemd expands `%h`, not `~`), then run
+`systemctl --user daemon-reload`.
+
+See
+[job_fetcher/example-report.html](./job_fetcher/example-report.html) for a demo
+made from fictional data.
 
 ### Browser bookmarklet
 
