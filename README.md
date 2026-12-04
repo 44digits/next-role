@@ -338,6 +338,9 @@ WantedBy=timers.target
 ```
 
 Then enable the timer with `systemctl --user enable --now job-fetcher.timer`.
+To also write an optional HTML report for each run, append
+`--report-dir %h/.local/share/next-role/reports` to the `ExecStart` line (see
+the job fetcher README's "Run report" section).
 `Persistent=true` runs a missed fetch after the Pi was off. Logs are structured
 JSON in `journalctl --user -u job-fetcher`. The runner continues past site
 failures, summarizes results, and exits nonzero if any site or posting failed,

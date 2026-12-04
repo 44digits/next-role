@@ -82,6 +82,34 @@ context)` accepts the event as the same JSON configuration object. A scheduled
 event should pass that object as its input. API credentials remain environment
 secrets.
 
+## Run report
+
+Writing an HTML report is optional and off by default. Pass `--report-dir DIR`
+to write one report per run into `DIR` (created if it is missing):
+
+```sh
+PYTHONPATH=src uv run --no-dev python -m job_fetcher \
+  --report-dir ~/.local/share/next-role/reports \
+  < /path/to/job-fetcher-config.json
+```
+
+Each report is named `next-role-job-fetcher_YYMMDD-HHMMSS.html` from the run's
+local start time, and is a single self-contained page showing:
+
+- the heading `next-role Job Fetcher <date>`
+- the number of new jobs and the number of jobs found
+- every configured company, sorted by jobs found (most first) and then by
+  name, with its jobs found and new jobs
+- site failures, with each site's URL and error
+
+"Jobs found" counts postings that passed the company's keyword and location
+filters and were submitted to the tracker; "new jobs" are those the tracker had
+not seen before. Without `--report-dir`, nothing is written. If the report
+cannot be written, the run logs `report_failed` and exits nonzero; otherwise it
+logs `report_written` with the file path. See
+[example-report.html](./example-report.html) for a demo report made from
+fictional data.
+
 ## Adapters, errors, and logs
 
 Implement `SiteAdapter.fetch_page(site, cursor)` in a Python module under

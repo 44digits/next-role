@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 from uuid import uuid4
 
 from .adapters import AdapterRegistry, PaginationError, SiteScrapeError
@@ -6,7 +7,13 @@ from .api_client import APIClientError
 from .config import CompanyConfig, FetcherConfig, SiteConfig
 from .filtering import match_posting
 from .logging_utils import log_event
-from .models import JobPosting, PostingPage, RunSummary
+from .models import (
+    CompanyStats,
+    JobPosting,
+    PostingPage,
+    RunSummary,
+    SiteError,
+)
 
 
 class JobFetcher:
@@ -26,7 +33,10 @@ class JobFetcher:
         self.run_id = run_id or str(uuid4())
 
     def run(self) -> RunSummary:
-        summary = RunSummary(companies=len(self.config.companies))
+        summary = RunSummary(
+            companies=len(self.config.companies),
+            started_at=datetime.now().astimezone(),
+        )
         log_event(
             self.logger,
             logging.INFO,
@@ -36,12 +46,19 @@ class JobFetcher:
         )
 
         for company in self.config.companies:
+            stats = CompanyStats(name=company.name)
+            summary.company_stats.append(stats)
             for site in company.sites:
                 summary.sites += 1
                 try:
-                    self._process_site(company, site, summary)
+                    self._process_site(company, site, summary, stats)
                 except SiteScrapeError as error:
                     summary.failures += 1
+                    stats.site_errors.append(
+                        SiteError(
+                            site_url=site.url, adapter=site.adapter, error=str(error)
+                        )
+                    )
                     log_event(
                         self.logger,
                         logging.ERROR,
@@ -55,6 +72,7 @@ class JobFetcher:
                         error=str(error),
                     )
 
+        summary.finished_at = datetime.now().astimezone()
         log_event(
             self.logger,
             logging.INFO if summary.exit_code == 0 else logging.ERROR,
@@ -70,6 +88,7 @@ class JobFetcher:
         company: CompanyConfig,
         site: SiteConfig,
         summary: RunSummary,
+        stats: CompanyStats,
     ) -> None:
         adapter = self.adapters.resolve(site.adapter)
         cursor = None
@@ -95,7 +114,7 @@ class JobFetcher:
                 postings=len(page.postings),
             )
             for posting in page.postings:
-                self._process_posting(company, site, posting, summary)
+                self._process_posting(company, site, posting, summary, stats)
 
             next_cursor = page.next_cursor
             if next_cursor is None:
@@ -121,6 +140,7 @@ class JobFetcher:
         site: SiteConfig,
         posting: JobPosting,
         summary: RunSummary,
+        stats: CompanyStats,
     ) -> None:
         summary.postings_seen += 1
         result = match_posting(company, posting)
@@ -155,6 +175,7 @@ class JobFetcher:
             )
             return
 
+        stats.found += 1
         try:
             import_result = self.api_client.submit(company, posting)
         except APIClientError as error:
@@ -172,6 +193,7 @@ class JobFetcher:
 
         if import_result.created:
             summary.imported += 1
+            stats.new += 1
             event = "posting_imported"
         else:
             summary.duplicates += 1

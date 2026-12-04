@@ -212,6 +212,57 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary.skipped_keywords, 1)
         self.assertEqual(importer.submissions, [])
 
+    def test_company_stats_count_found_and_new_jobs_per_company(self):
+        config = site_config(
+            [
+                company("Alpha", "alpha"),
+                company("Broken Co", "broken"),
+            ]
+        )
+        alpha_adapter = FakeAdapter(
+            [
+                PostingPage(
+                    (
+                        JobPosting(
+                            title="Python developer",
+                            url="https://alpha.example/jobs/1",
+                        ),
+                        JobPosting(
+                            title="Senior Python engineer",
+                            url="https://alpha.example/jobs/2",
+                        ),
+                        JobPosting(
+                            title="Accountant",
+                            url="https://alpha.example/jobs/3",
+                        ),
+                    )
+                )
+            ]
+        )
+        adapters = AdapterRegistry()
+        adapters.register("alpha", alpha_adapter)
+        adapters.register("broken", FakeAdapter(SiteScrapeError("site timed out")))
+        importer = FakeImporter(
+            [
+                ImportResult(job_id=1, created=True, status="found"),
+                ImportResult(job_id=2, created=False, status="found"),
+            ]
+        )
+
+        summary = JobFetcher(
+            config, adapters, importer, quiet_logger(), run_id="run-test"
+        ).run()
+
+        alpha, broken = summary.company_stats
+        self.assertEqual((alpha.name, alpha.found, alpha.new), ("Alpha", 2, 1))
+        self.assertEqual(alpha.site_errors, [])
+        self.assertEqual((broken.name, broken.found, broken.new), ("Broken Co", 0, 0))
+        self.assertEqual(len(broken.site_errors), 1)
+        self.assertEqual(broken.site_errors[0].adapter, "broken")
+        self.assertEqual(broken.site_errors[0].error, "site timed out")
+        self.assertIsNotNone(summary.started_at)
+        self.assertLessEqual(summary.started_at, summary.finished_at)
+
 
 if __name__ == "__main__":
     unittest.main()

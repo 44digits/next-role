@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,22 @@ class ImportResult:
     status: str
 
 
+@dataclass(frozen=True)
+class SiteError:
+    site_url: str
+    adapter: str
+    error: str
+
+
+@dataclass
+class CompanyStats:
+    name: str
+    # Postings that passed the company's filters and were submitted for import.
+    found: int = 0
+    new: int = 0
+    site_errors: list[SiteError] = field(default_factory=list)
+
+
 @dataclass
 class RunSummary:
     companies: int = 0
@@ -37,6 +54,9 @@ class RunSummary:
     skipped_location: int = 0
     location_unknown: int = 0
     failures: int = 0
+    company_stats: list[CompanyStats] = field(default_factory=list)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
 
     @property
     def exit_code(self) -> int:

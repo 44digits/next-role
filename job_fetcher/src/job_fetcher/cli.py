@@ -1,3 +1,4 @@
+import argparse
 import logging
 import os
 import sys
@@ -11,6 +12,7 @@ from .api_client import JobImportClient
 from .config import ConfigurationError, FetcherConfig, load_config_json
 from .logging_utils import configure_logging, log_event
 from .models import RunSummary
+from .report import write_report
 from .runner import JobFetcher
 
 
@@ -69,7 +71,29 @@ def run_config(
     return runner.run()
 
 
-def main() -> int:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m job_fetcher",
+        description=(
+            "Fetch job postings using the JSON configuration read from standard "
+            "input and submit matches to the job-import API."
+        ),
+    )
+    parser.add_argument(
+        "--report-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "Optional. Write an HTML run report to DIR, named "
+            "next-role-job-fetcher_YYMMDD-HHMMSS.html. DIR is created if needed."
+        ),
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    arguments = parse_arguments(argv)
     logger = configure_logging()
     run_id = str(uuid4())
     try:
@@ -94,4 +118,25 @@ def main() -> int:
             error=str(error),
         )
         return 2
+    if arguments.report_dir is None:
+        return summary.exit_code
+    try:
+        report_path = write_report(arguments.report_dir, summary)
+    except OSError as error:
+        log_event(
+            logger,
+            logging.ERROR,
+            "report_failed",
+            run_id=run_id,
+            report_dir=str(arguments.report_dir),
+            error=str(error),
+        )
+        return summary.exit_code or 1
+    log_event(
+        logger,
+        logging.INFO,
+        "report_written",
+        run_id=run_id,
+        path=str(report_path),
+    )
     return summary.exit_code
