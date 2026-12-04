@@ -10,6 +10,16 @@ Use Django for its integrated data modeling, forms, authentication foundation, a
 
 ```mermaid
 erDiagram
+    JOB_DOCUMENT {
+        int id PK
+        int job_id FK
+        string kind
+        string original_name
+        string file_path
+        text extracted_text
+        datetime uploaded_at
+    }
+
     COMPANY {
         int id PK
         string name
@@ -65,24 +75,14 @@ erDiagram
         text notes
     }
 
-    JOB_DOCUMENT {
-        int id PK
-        int job_id FK
-        string kind
-        string original_name
-        string file_path
-        text extracted_text
-        datetime uploaded_at
-    }
-
     COMPANY ||--o{ JOB : has
+    JOB ||--o{ JOB_DOCUMENT : has
     COMPANY ||--o{ CONTACT : has
     COMPANY ||--|{ COMPANY_LINK : has
     JOB ||--|{ JOB_LINK : has
     JOB ||--|{ JOB_STATUS_HISTORY : records
     CONTACT o|--o{ INTERACTION : has
     JOB o|--o{ INTERACTION : records
-    JOB ||--o{ JOB_DOCUMENT : has
 ```
 
 - **Jobs and interactions**
