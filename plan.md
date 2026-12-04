@@ -13,7 +13,7 @@ erDiagram
     COMPANY {
         int id PK
         string name
-        text description
+        text notes
     }
 
     COMPANY_LINK {
@@ -48,13 +48,6 @@ erDiagram
         datetime last_contacted_at
     }
 
-    JOB_CONTACT {
-        int id PK
-        int job_id FK
-        int contact_id FK
-        datetime added_at
-    }
-
     JOB_STATUS_HISTORY {
         int id PK
         int job_id FK
@@ -65,7 +58,7 @@ erDiagram
 
     INTERACTION {
         int id PK
-        int job_id FK
+        int job_id FK "nullable"
         int contact_id FK "nullable"
         string kind
         datetime occurred_at
@@ -86,22 +79,22 @@ erDiagram
     COMPANY ||--o{ CONTACT : has
     COMPANY ||--|{ COMPANY_LINK : has
     JOB ||--|{ JOB_LINK : has
-    JOB ||--o{ JOB_CONTACT : associates
-    CONTACT ||--o{ JOB_CONTACT : associates
     JOB ||--|{ JOB_STATUS_HISTORY : records
     CONTACT o|--o{ INTERACTION : has
-    JOB ||--o{ INTERACTION : records
+    JOB o|--o{ INTERACTION : records
     JOB ||--o{ JOB_DOCUMENT : has
 ```
 
 - **Jobs and interactions**
-  - Every interaction belongs to exactly one job and may involve zero or one contact.
-  - Jobs may initially have no interactions, but each logged interaction must have a job.
+  - Every interaction has zero or one job and zero or one contact, and at least one of the two.
+  - An interaction's job may be empty, for example for an old conversation about a job that is not tracked.
+  - Deleting a job keeps its interactions and clears their job.
 - **Links**
   - Each company and each job must have one or more links, stored in separate link tables.
 - **Job and contact relationships**
-  - A job/contact association is unique per pair.
-  - Both records in a job/contact association must belong to the same company.
+  - Interactions are the only link between jobs and contacts; there is no separate job/contact table.
+  - A job's contacts are the contacts it shares interactions with, and a contact's jobs are the jobs it shares interactions with.
+  - The contact and job on an interaction may belong to different companies, so a recruiter at an agency can be linked to jobs at the companies they recruit for.
 - **Status history**
   - Job status and status-change times are stored in `JOB_STATUS_HISTORY`.
   - `JOB` has no separate status, found-date, or applied-date fields.
@@ -151,11 +144,11 @@ erDiagram
     }
     ```
 - **Companies, contacts, and interactions**
-  - Model companies, jobs, contacts, and interactions so each job can have zero or more contacts; allow contacts to be associated with multiple jobs at the same company.
+  - Model companies, jobs, contacts, and interactions so each job can have zero or more contacts through its interactions; allow contacts to be associated with multiple jobs at any company.
   - Provide a filterable contact directory by company, last-contact date, and role/title. Automatically maintain each contact's last-contacted date when an interaction is recorded.
   - Highlight contacts not contacted in more than 30, 60, and 180 days; include contacts never contacted.
-  - Provide a global quick-interaction action on every page for logging email, LinkedIn message, phone call, acknowledgement, interview, or other activity. Selecting a contact filters available jobs to jobs linked to that contact.
-  - Require each interaction to refer to one job, allow its contact to be empty, and do not track interaction direction. Include acknowledgement as an interaction kind.
+  - Provide a global quick-interaction action on every page for logging email, LinkedIn message, phone call, acknowledgement, interview, or other activity. Any contact can be combined with any job, and the job may be left empty.
+  - Require each interaction to refer to a contact, a job, or both, and do not track interaction direction. Include acknowledgement as an interaction kind.
 - **Documents and search**
   - Store PDFs on persistent local storage through a replaceable storage interface.
   - Support job/application documents such as resumes and submitted application files.
@@ -200,8 +193,8 @@ erDiagram
   - Preserve historical transitions rather than only overwriting the current stage.
   - User-defined stages are outside the first-release scope.
 - **Interactions**
-  - Store interaction date, type (email, LinkedIn message, phone, acknowledgement, interview, or other), notes, required job, and optional contact.
-  - If a contact is selected, it must belong to the job's company and be associated with that job.
+  - Store interaction date, type (email, LinkedIn message, phone, acknowledgement, interview, or other), notes, optional job, and optional contact; at least one of job and contact is required.
+  - The contact and job may belong to different companies.
 - **Reporting**
   - Base the application report's date filter on the first status-history entry for Applied.
   - Group application report results by each job's latest status-history entry.
@@ -297,3 +290,40 @@ in `~/.local/share/next-role/` (`db.sqlite3` and `media/`).
   Raspberry Pi OS releases provide.
 - SD-card wear: prefer a high-endurance card or USB storage, keep logs in RAM
   (`journald` `Storage=volatile` or log2ram), and mount with `noatime`.
+
+## Change: recruiters from agencies
+
+### Problem and approach
+
+Some recruiters run their own agency and recruit for jobs at other companies.
+The agency is not hiring, and the recruiter does not work for the company with
+the job. The original model required every contact on a job to belong to the
+job's company, so such a recruiter could not be linked to the jobs they bring.
+Some interactions are also about jobs that are no longer tracked, but every
+interaction required a job.
+
+### Decisions
+
+- **Agencies are companies**: there is one company list. A recruiting agency is
+  an ordinary company and its recruiters are ordinary contacts at it. No agency
+  flag or agency field on jobs.
+- **Every job keeps one company**: the employer. Job entry points (web forms,
+  bookmarklet import, import API, job fetcher) are unchanged.
+- **Interactions link jobs and contacts**: the `JOB_CONTACT` table is removed.
+  An interaction can join any contact to any job, whatever their companies.
+- **Optional job**: an interaction needs a contact, a job, or both. Deleting a
+  job keeps its interactions and clears their job.
+- **Migration**: each existing job/contact association with no interaction for
+  the same pair became an "Other" interaction dated when the association was
+  made, so no link was lost.
+
+### Todos
+
+- [x] Make `INTERACTION.job_id` nullable with `SET NULL` on delete, and migrate
+      existing job/contact associations to interactions.
+- [x] Remove `JOB_CONTACT`, the same-company validation, and the job form's
+      contacts field.
+- [x] Show a job's contacts and a contact's jobs from their interactions, with
+      the contact's company when it differs from the job's.
+- [x] Let the quick-interaction dialog pair any contact with any job or no job.
+- [ ] Run the migrations on the Pi.
