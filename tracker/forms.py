@@ -1,5 +1,6 @@
 from django import forms
 from django.db import transaction
+from django.db.models.functions import Lower
 
 from .models import (
     Company,
@@ -170,7 +171,7 @@ class InteractionForm(StyledModelForm):
         super().__init__(*args, **kwargs)
         self.fields["contact"].queryset = Contact.objects.select_related("company")
         self.fields["job"].queryset = Job.objects.select_related("company").order_by(
-            "company__name", "title"
+            Lower("company__name"), Lower("title")
         )
         self.fields["job"].required = False
         self.fields["job"].empty_label = "— No job —"

@@ -333,6 +333,17 @@ class TrackerViewTests(TestCase):
         self.assertEqual(company.links.count(), 1)
         self.assertEqual(company.links.get().url, "https://example.com/company")
 
+    def test_company_list_sorts_names_case_insensitively(self):
+        for name in ["beta labs", "Alpha Co", "acme talent", "Zeta Inc."]:
+            Company.objects.create(name=name)
+
+        response = self.client.get(reverse("company_list"))
+
+        self.assertEqual(
+            [company.name for company in response.context["companies"]],
+            ["acme talent", "Alpha Co", "beta labs", "Example Inc.", "Zeta Inc."],
+        )
+
     def test_company_detail_shows_notes_panel(self):
         self.company.notes = "Met the team\nat a meetup"
         self.company.save()

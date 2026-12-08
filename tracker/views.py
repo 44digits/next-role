@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery
-from django.db.models.functions import TruncWeek
+from django.db.models.functions import Lower, TruncWeek
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -160,7 +160,7 @@ def job_import(request):
         {
             "form": form,
             "known": known,
-            "company_names": Company.objects.order_by("name").values_list(
+            "company_names": Company.objects.order_by(Lower("name")).values_list(
                 "name", flat=True
             ),
         },
@@ -281,7 +281,7 @@ def company_list(request):
     companies = Company.objects.annotate(
         job_count=Count("jobs", distinct=True),
         link_count=Count("links", distinct=True),
-    ).order_by("name")
+    ).order_by(Lower("name"))
     return render(request, "tracker/company_list.html", {"companies": companies})
 
 
@@ -634,7 +634,7 @@ def reports(request):
         cutoff = timezone.now() - timedelta(days=days)
         stale = contacts.filter(
             Q(last_contacted_at__lte=cutoff) | Q(last_contacted_at__isnull=True)
-        ).order_by("company__name", "last_name", "first_name")
+        ).order_by(Lower("company__name"), "last_name", "first_name")
         stale_buckets.append(
             {
                 "days": days,
