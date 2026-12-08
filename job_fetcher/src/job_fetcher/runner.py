@@ -95,7 +95,18 @@ class JobFetcher:
         seen_cursors: set[str] = set()
 
         for page_number in range(1, site.max_pages + 1):
-            page = adapter.fetch_page(site, cursor)
+            try:
+                page = adapter.fetch_page(site, cursor)
+            except SiteScrapeError:
+                raise
+            except Exception as error:
+                # An adapter bug or an unexpected transport error (such as
+                # http.client.IncompleteRead, which is not an OSError) must
+                # fail only this site, not the whole run.
+                raise SiteScrapeError(
+                    f"Adapter {site.adapter!r} raised {type(error).__name__}: {error}",
+                    phase="fetch",
+                ) from error
             if not isinstance(page, PostingPage):
                 raise SiteScrapeError(
                     f"Adapter {site.adapter!r} returned an invalid page."

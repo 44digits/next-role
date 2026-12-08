@@ -1,3 +1,4 @@
+import http.client
 import logging
 import unittest
 
@@ -99,6 +100,43 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary.failures, 1)
         self.assertEqual(summary.imported, 1)
         self.assertEqual(summary.exit_code, 1)
+        self.assertEqual(
+            importer.submissions, [("Working Co", "https://working.example/jobs/1")]
+        )
+
+    def test_unexpected_adapter_exception_fails_only_that_site(self):
+        config = site_config(
+            [
+                company("Broken Co", "broken"),
+                company("Working Co", "working"),
+            ]
+        )
+        error = http.client.IncompleteRead(b"partial")
+        working_adapter = FakeAdapter(
+            [
+                PostingPage(
+                    (
+                        JobPosting(
+                            title="Python developer",
+                            url="https://working.example/jobs/1",
+                        ),
+                    )
+                )
+            ]
+        )
+        adapters = AdapterRegistry()
+        adapters.register("broken", FakeAdapter(error))
+        adapters.register("working", working_adapter)
+        importer = FakeImporter()
+
+        summary = JobFetcher(
+            config, adapters, importer, quiet_logger(), run_id="run-test"
+        ).run()
+
+        self.assertEqual(summary.failures, 1)
+        self.assertEqual(summary.imported, 1)
+        site_error = summary.company_stats[0].site_errors[0]
+        self.assertIn("IncompleteRead", site_error.error)
         self.assertEqual(
             importer.submissions, [("Working Co", "https://working.example/jobs/1")]
         )
