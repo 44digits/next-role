@@ -10,7 +10,10 @@ from .models import (
     Job,
     JobDocument,
     JobLink,
+    is_pdf,
     sanitize_extracted_text,
+    validate_document_size,
+    validate_pdf_upload,
 )
 from .posting_urls import normalize_posting_url
 
@@ -177,14 +180,15 @@ class InteractionForm(StyledModelForm):
         self.fields["job"].empty_label = "— No job —"
 
 
-def extract_pdf_text(upload):
-    """Validate an uploaded PDF and return its extracted text."""
+class PdfReadError(Exception):
+    pass
+
+
+def _read_pdf_text(upload):
     import pdfplumber
     from pdfminer.pdfdocument import PDFEncryptionError, PDFPasswordIncorrect
     from pdfminer.pdfparser import PDFSyntaxError
 
-    for validator in JobDocument._meta.get_field("file").validators:
-        validator(upload)
     upload.seek(0)
     try:
         with pdfplumber.open(upload) as pdf:
@@ -197,11 +201,35 @@ def extract_pdf_text(upload):
         ValueError,
         OSError,
     ) as exc:
+        raise PdfReadError from exc
+    finally:
+        upload.seek(0)
+
+
+def extract_pdf_text(upload):
+    """Validate an uploaded PDF and return its extracted text."""
+    validate_pdf_upload(upload)
+    try:
+        return _read_pdf_text(upload)
+    except PdfReadError as exc:
         raise forms.ValidationError(
             f"{upload.name} could not be read as a PDF."
         ) from exc
-    finally:
-        upload.seek(0)
+
+
+def extract_document_text(upload):
+    """Validate an uploaded document of any type and return its searchable text.
+
+    Text is extracted from PDFs only. A PDF that can't be read (encrypted or
+    damaged, say) is still accepted, just without text.
+    """
+    validate_document_size(upload)
+    if not is_pdf(upload):
+        return ""
+    try:
+        return _read_pdf_text(upload)
+    except PdfReadError:
+        return ""
 
 
 class MultipleFileInput(forms.ClearableFileInput):
@@ -225,15 +253,15 @@ class MultipleFileField(forms.FileField):
 class JobDocumentUploadForm(forms.Form):
     kind = forms.ChoiceField(choices=JobDocument.Kind.choices)
     files = MultipleFileField(
-        label="PDF files",
-        widget=MultipleFileInput(
-            attrs={"accept": ".pdf,application/pdf", "multiple": True}
-        ),
+        label="Files",
+        help_text="Any file type, up to 10 MB each. Text in PDFs is searchable.",
+        widget=MultipleFileInput(attrs={"multiple": True}),
     )
 
     def clean_files(self):
         return [
-            (upload, extract_pdf_text(upload)) for upload in self.cleaned_data["files"]
+            (upload, extract_document_text(upload))
+            for upload in self.cleaned_data["files"]
         ]
 
     def __init__(self, *args, **kwargs):

@@ -1,3 +1,4 @@
+import mimetypes
 from datetime import timedelta
 
 from django.contrib import messages
@@ -547,7 +548,7 @@ def job_document_upload(request, pk):
                 extracted_text=extracted_text,
                 file=upload,
             )
-        messages.success(request, "PDF documents added.")
+        messages.success(request, "Documents added.")
         return redirect("job_detail", pk=job.pk)
     return render(
         request,
@@ -564,22 +565,40 @@ def job_document_download(request, pk, document_pk):
         document.file,
         as_attachment=True,
         filename=document.original_name,
-        content_type="application/pdf",
+        content_type=_document_content_type(document),
     )
 
 
 @login_required
 def job_document_preview(request, pk, document_pk):
     document = get_object_or_404(JobDocument, pk=document_pk, job_id=pk)
+    content_type = _document_content_type(document)
     document.file.open("rb")
     response = FileResponse(
         document.file,
-        as_attachment=False,
+        # Only show types the browser can display safely; download the rest,
+        # so an uploaded HTML or SVG file never runs as a page of this site.
+        as_attachment=content_type not in INLINE_DOCUMENT_TYPES,
         filename=document.original_name,
-        content_type="application/pdf",
+        content_type=content_type,
     )
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+INLINE_DOCUMENT_TYPES = {
+    "application/pdf",
+    "image/gif",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "text/plain",
+}
+
+
+def _document_content_type(document):
+    content_type, _ = mimetypes.guess_type(document.original_name)
+    return content_type or "application/octet-stream"
 
 
 @login_required

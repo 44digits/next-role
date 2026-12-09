@@ -45,7 +45,7 @@
     </section>
   </div>
   <section class="panel">
-    <div class="section-heading"><h2>Documents</h2><a class="button small" href="{% url 'job_document_upload' job.pk %}">Add PDFs</a></div>
+    <div class="section-heading"><h2>Documents</h2><a class="button small" href="{% url 'job_document_upload' job.pk %}">Add documents</a></div>
     <ul class="item-list">
       {% for document in job.documents.all %}
         <li>

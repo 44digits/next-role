@@ -1,7 +1,8 @@
+import re
+from pathlib import PurePath
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator
 from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -252,14 +253,25 @@ class Interaction(models.Model):
         return self.get_kind_display()
 
 
-def validate_pdf_upload(upload):
-    if upload.size > 10 * 1024 * 1024:
-        raise ValidationError("PDF files must be 10 MB or smaller.")
-    if not upload.name.lower().endswith(".pdf"):
-        raise ValidationError("Only PDF files are allowed.")
+MAX_DOCUMENT_SIZE = 10 * 1024 * 1024
+
+
+def validate_document_size(upload):
+    if upload.size > MAX_DOCUMENT_SIZE:
+        raise ValidationError(f"{upload.name} is larger than 10 MB.")
+
+
+def is_pdf(upload):
     header = upload.read(5)
     upload.seek(0)
-    if header != b"%PDF-":
+    return header == b"%PDF-"
+
+
+def validate_pdf_upload(upload):
+    validate_document_size(upload)
+    if not upload.name.lower().endswith(".pdf"):
+        raise ValidationError("Only PDF files are allowed.")
+    if not is_pdf(upload):
         raise ValidationError("The uploaded file does not appear to be a PDF.")
 
 
@@ -268,7 +280,11 @@ def sanitize_extracted_text(text):
 
 
 def job_document_upload_path(instance, filename):
-    return f"job-documents/{instance.job_id}/{uuid4().hex}.pdf"
+    # Store under a random name, keeping a tidy copy of the original extension.
+    suffix = PurePath(filename).suffix.lower()
+    if not re.fullmatch(r"\.[a-z0-9]{1,10}", suffix):
+        suffix = ""
+    return f"job-documents/{instance.job_id}/{uuid4().hex}{suffix}"
 
 
 class JobDocument(models.Model):
@@ -285,7 +301,7 @@ class JobDocument(models.Model):
     extracted_text = models.TextField(blank=True)
     file = models.FileField(
         upload_to=job_document_upload_path,
-        validators=[FileExtensionValidator(["pdf"]), validate_pdf_upload],
+        validators=[validate_document_size],
     )
     uploaded_at = models.DateTimeField(auto_now_add=True)
 

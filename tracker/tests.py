@@ -899,10 +899,80 @@ class TrackerViewTests(TestCase):
                 self.assertEqual(preview["Content-Type"], "application/pdf")
                 self.assertIn("inline", preview["Content-Disposition"])
 
-    def test_invalid_pdf_upload_is_rejected(self):
-        upload = SimpleUploadedFile(
-            "not-a-pdf.pdf", b"not a pdf", content_type="application/pdf"
-        )
+    def test_unreadable_pdf_is_kept_without_text(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                upload = SimpleUploadedFile(
+                    "not-a-pdf.pdf", b"not a pdf", content_type="application/pdf"
+                )
+                response = self.client.post(
+                    reverse("job_document_upload", args=[self.job.pk]),
+                    {"kind": JobDocument.Kind.OTHER, "files": [upload]},
+                )
+
+                self.assertRedirects(
+                    response, reverse("job_detail", args=[self.job.pk])
+                )
+                self.assertEqual(JobDocument.objects.get().extracted_text, "")
+
+    def test_any_file_type_can_be_uploaded_and_downloaded(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                upload = SimpleUploadedFile(
+                    "Offer Letter.ZIP",
+                    b"PK\x03\x04 archive",
+                    content_type="application/octet-stream",
+                )
+                response = self.client.post(
+                    reverse("job_document_upload", args=[self.job.pk]),
+                    {"kind": JobDocument.Kind.OTHER, "files": [upload]},
+                )
+                self.assertRedirects(
+                    response, reverse("job_detail", args=[self.job.pk])
+                )
+                document = JobDocument.objects.get()
+                self.assertEqual(document.original_name, "Offer Letter.ZIP")
+                self.assertTrue(document.file.name.endswith(".zip"))
+                self.assertEqual(document.extracted_text, "")
+
+                response = self.client.get(
+                    reverse("job_document_download", args=[self.job.pk, document.pk])
+                )
+                self.assertEqual(response["Content-Type"], "application/zip")
+                self.assertIn("attachment", response["Content-Disposition"])
+                self.assertEqual(
+                    b"".join(response.streaming_content), b"PK\x03\x04 archive"
+                )
+
+    def test_preview_downloads_types_the_browser_should_not_render(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                self.client.post(
+                    reverse("job_document_upload", args=[self.job.pk]),
+                    {
+                        "kind": JobDocument.Kind.OTHER,
+                        "files": [
+                            SimpleUploadedFile("page.html", b"<script>1</script>"),
+                            SimpleUploadedFile("notes.txt", b"plain notes"),
+                        ],
+                    },
+                )
+                html = JobDocument.objects.get(original_name="page.html")
+                text = JobDocument.objects.get(original_name="notes.txt")
+
+                html_preview = self.client.get(
+                    reverse("job_document_preview", args=[self.job.pk, html.pk])
+                )
+                text_preview = self.client.get(
+                    reverse("job_document_preview", args=[self.job.pk, text.pk])
+                )
+
+                self.assertIn("attachment", html_preview["Content-Disposition"])
+                self.assertIn("inline", text_preview["Content-Disposition"])
+                self.assertTrue(text_preview["Content-Type"].startswith("text/plain"))
+
+    def test_document_larger_than_10_mb_is_rejected(self):
+        upload = SimpleUploadedFile("big.zip", b"0" * (10 * 1024 * 1024 + 1))
         response = self.client.post(
             reverse("job_document_upload", args=[self.job.pk]),
             {"kind": JobDocument.Kind.OTHER, "files": [upload]},
