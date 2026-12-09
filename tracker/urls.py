@@ -66,6 +66,16 @@ urlpatterns = [
         name="interaction_create",
     ),
     path(
+        "interactions/<int:pk>/edit/",
+        views.interaction_update,
+        name="interaction_update",
+    ),
+    path(
+        "interactions/<int:pk>/delete/",
+        views.interaction_delete,
+        name="interaction_delete",
+    ),
+    path(
         "interactions/quick/",
         views.quick_interaction,
         name="quick_interaction",

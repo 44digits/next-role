@@ -5,7 +5,7 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
@@ -494,6 +494,164 @@ class TrackerViewTests(TestCase):
 
         self.assertRedirects(response, reverse("board"))
         self.assertFalse(Interaction.objects.exists())
+
+    def create_interaction(self, contact=None, days_ago=1, **kwargs):
+        return Interaction.objects.create(
+            contact=contact,
+            job=kwargs.pop("job", self.job),
+            kind=kwargs.pop("kind", Interaction.Kind.EMAIL),
+            occurred_at=timezone.now() - timedelta(days=days_ago),
+            **kwargs,
+        )
+
+    def test_contact_and_job_pages_offer_interaction_edit_and_delete(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Casey", last_name="Recruiter"
+        )
+        interaction = self.create_interaction(contact)
+        contact_url = reverse("contact_detail", args=[contact.pk])
+        job_url = reverse("job_detail", args=[self.job.pk])
+
+        for page_url in (contact_url, job_url):
+            with self.subTest(page=page_url):
+                response = self.client.get(page_url)
+                self.assertContains(
+                    response,
+                    reverse("interaction_update", args=[interaction.pk])
+                    + "?next="
+                    + quote(page_url),
+                )
+                self.assertContains(
+                    response, reverse("interaction_delete", args=[interaction.pk])
+                )
+
+    def test_editing_interaction_returns_to_page_and_moves_contact_date(self):
+        old_contact = Contact.objects.create(
+            company=self.company, first_name="Old", last_name="Contact"
+        )
+        new_contact = Contact.objects.create(
+            company=self.company, first_name="New", last_name="Contact"
+        )
+        interaction = self.create_interaction(old_contact)
+        job_url = reverse("job_detail", args=[self.job.pk])
+        edit_url = reverse("interaction_update", args=[interaction.pk])
+
+        form_page = self.client.get(edit_url, {"next": job_url})
+        self.assertContains(form_page, f'name="next" value="{job_url}"')
+        self.assertContains(form_page, f'href="{job_url}">Cancel</a>')
+
+        response = self.client.post(
+            edit_url,
+            {
+                "contact": new_contact.pk,
+                "job": "",
+                "kind": Interaction.Kind.PHONE,
+                "occurred_at": "2024-03-01T09:30",
+                "notes": "Corrected note.",
+                "next": job_url,
+            },
+        )
+
+        self.assertRedirects(response, job_url)
+        interaction.refresh_from_db()
+        self.assertEqual(interaction.contact, new_contact)
+        self.assertIsNone(interaction.job)
+        self.assertEqual(interaction.kind, Interaction.Kind.PHONE)
+        self.assertEqual(interaction.notes, "Corrected note.")
+        old_contact.refresh_from_db()
+        new_contact.refresh_from_db()
+        self.assertIsNone(old_contact.last_contacted_at)
+        self.assertEqual(new_contact.last_contacted_at, interaction.occurred_at)
+
+    def test_editing_interaction_date_updates_last_contacted(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Casey", last_name="Recruiter"
+        )
+        interaction = self.create_interaction(contact)
+        contact_url = reverse("contact_detail", args=[contact.pk])
+
+        response = self.client.post(
+            reverse("interaction_update", args=[interaction.pk]),
+            {
+                "contact": contact.pk,
+                "job": self.job.pk,
+                "kind": Interaction.Kind.EMAIL,
+                "occurred_at": "2024-03-01T09:30",
+                "next": contact_url,
+            },
+        )
+
+        self.assertRedirects(response, contact_url)
+        contact.refresh_from_db()
+        self.assertEqual(
+            timezone.localtime(contact.last_contacted_at).strftime("%Y-%m-%dT%H:%M"),
+            "2024-03-01T09:30",
+        )
+
+    def test_editing_interaction_still_needs_contact_or_job(self):
+        interaction = self.create_interaction()
+
+        response = self.client.post(
+            reverse("interaction_update", args=[interaction.pk]),
+            {
+                "contact": "",
+                "job": "",
+                "kind": Interaction.Kind.OTHER,
+                "occurred_at": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "contact, a job, or both")
+        interaction.refresh_from_db()
+        self.assertEqual(interaction.job, self.job)
+
+    def test_deleting_interaction_returns_to_page_and_updates_contact_date(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Casey", last_name="Recruiter"
+        )
+        earlier = self.create_interaction(contact, days_ago=5)
+        later = self.create_interaction(contact, days_ago=1)
+
+        job_url = reverse("job_detail", args=[self.job.pk])
+        contact_url = reverse("contact_detail", args=[contact.pk])
+
+        response = self.client.post(
+            reverse("interaction_delete", args=[later.pk]), {"next": job_url}
+        )
+        self.assertRedirects(response, job_url)
+        self.assertFalse(Interaction.objects.filter(pk=later.pk).exists())
+        contact.refresh_from_db()
+        self.assertEqual(contact.last_contacted_at, earlier.occurred_at)
+
+        response = self.client.post(
+            reverse("interaction_delete", args=[earlier.pk]), {"next": contact_url}
+        )
+        self.assertRedirects(response, contact_url)
+        self.assertFalse(Interaction.objects.exists())
+        contact.refresh_from_db()
+        self.assertIsNone(contact.last_contacted_at)
+
+    def test_deleting_interaction_requires_post(self):
+        interaction = self.create_interaction()
+
+        response = self.client.get(reverse("interaction_delete", args=[interaction.pk]))
+
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(Interaction.objects.filter(pk=interaction.pk).exists())
+
+    def test_interaction_actions_ignore_off_site_next(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Casey", last_name="Recruiter"
+        )
+        interaction = self.create_interaction(contact)
+
+        response = self.client.post(
+            reverse("interaction_delete", args=[interaction.pk]),
+            {"next": "https://evil.example/"},
+        )
+
+        self.assertRedirects(response, reverse("contact_detail", args=[contact.pk]))
 
     def test_contact_directory_filters_by_role_and_inactivity(self):
         stale = Contact.objects.create(

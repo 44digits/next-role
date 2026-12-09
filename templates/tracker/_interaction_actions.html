@@ -1,0 +1,6 @@
+<span class="interaction-actions">
+  <a class="button small" href="{% url 'interaction_update' interaction.pk %}?next={{ request.get_full_path|urlencode }}">Edit</a>
+  <form method="post" action="{% url 'interaction_delete' interaction.pk %}" class="inline-form" onsubmit="return confirm('Delete this interaction? This cannot be undone.');">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="text-button danger" type="submit">Delete</button>
+  </form>
+</span>

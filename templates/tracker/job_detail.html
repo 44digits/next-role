@@ -64,20 +64,25 @@
     <h2>Activity</h2>
     <ul class="timeline">
       {% for item in activity %}
-        <li>
-          {% if item.kind == "status" %}
+        {% if item.kind == "status" %}
+          <li>
             <strong>Status changed</strong>:
             {% if item.entry.from_status %}{{ item.entry.get_from_status_display }} → {% endif %}{{ item.entry.get_to_status_display }}
             <time>{{ item.timestamp|date:"Y-m-d H:i" }}</time>
-          {% else %}
-            <strong>{{ item.entry.get_kind_display }}</strong>
-            {% if item.entry.contact %}
-              with <a href="{% url 'contact_detail' item.entry.contact_id %}">{{ item.entry.contact.full_name }}</a>
-            {% endif %}
-            <time>{{ item.timestamp|date:"Y-m-d H:i" }}</time>
-            {% if item.entry.notes %}<p>{{ item.entry.notes|linebreaksbr }}</p>{% endif %}
-          {% endif %}
-        </li>
+          </li>
+        {% else %}
+          <li class="has-actions">
+            <div>
+              <strong>{{ item.entry.get_kind_display }}</strong>
+              {% if item.entry.contact %}
+                with <a href="{% url 'contact_detail' item.entry.contact_id %}">{{ item.entry.contact.full_name }}</a>
+              {% endif %}
+              <time>{{ item.timestamp|date:"Y-m-d H:i" }}</time>
+              {% if item.entry.notes %}<p>{{ item.entry.notes|linebreaksbr }}</p>{% endif %}
+            </div>
+            {% include "tracker/_interaction_actions.html" with interaction=item.entry %}
+          </li>
+        {% endif %}
       {% empty %}<li class="muted">No activity recorded.</li>{% endfor %}
     </ul>
   </section>

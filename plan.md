@@ -149,6 +149,7 @@ erDiagram
   - Highlight contacts not contacted in more than 30, 60, and 180 days; include contacts never contacted.
   - Provide a global quick-interaction action on every page for logging email, LinkedIn message, phone call, acknowledgement, interview, or other activity. Any contact can be combined with any job, and the job may be left empty.
   - Require each interaction to refer to a contact, a job, or both, and do not track interaction direction. Include acknowledgement as an interaction kind.
+  - Allow each interaction to be edited or deleted from the contact detail page and the job detail page.
 - **Documents and search**
   - Store PDFs on persistent local storage through a replaceable storage interface.
   - Support job/application documents such as resumes and submitted application files.
@@ -327,3 +328,41 @@ interaction required a job.
       the contact's company when it differs from the job's.
 - [x] Let the quick-interaction dialog pair any contact with any job or no job.
 - [ ] Run the migrations on the Pi.
+
+## Change: edit and delete interactions
+
+### Problem and approach
+
+Interactions can only be created. A wrong date, kind, note, contact, or job
+cannot be corrected, and an entry logged by mistake cannot be removed. Add
+edit and delete actions to each interaction in the contact page's interaction
+history and in the job page's activity feed.
+
+### Decisions
+
+- **Where**: an Edit link and a Delete button on every interaction listed on
+  the contact detail page and in the job detail activity feed. Status-history
+  entries in the feed stay read-only.
+- **Edit**: a separate page reusing `InteractionForm` and `form_page.html`, at
+  `interactions/<pk>/edit/`. All fields are editable, including the contact
+  and job; the contact-or-job rule still applies.
+- **Delete**: POST-only at `interactions/<pk>/delete/`, behind a browser
+  confirmation like job and link deletion. Deletion is permanent.
+- **Return to the page you came from**: both actions take a `next` URL
+  (checked with `url_has_allowed_host_and_scheme`) and redirect back to it,
+  falling back to the contact page, then the job page, then the board. After
+  an edit that moves the interaction to another contact or job, it simply
+  disappears from the page you return to.
+- **Last-contacted dates**: no new logic; `Interaction.save()` and the
+  `post_delete` signal already refresh the old and new contacts' dates.
+
+### Todos
+
+- [x] Add `interaction_update` and `interaction_delete` views and URLs.
+- [x] Add Edit and Delete controls to interactions on `contact_detail.html`
+      and in the activity feed on `job_detail.html`, passing the current page
+      as `next`.
+- [x] Tests: editing and deleting from each page redirect back; changing the
+      contact or date updates both contacts' `last_contacted_at`; deletion
+      updates it; GET on delete is rejected; an off-site `next` is ignored;
+      the contact-or-job rule is enforced on edit.

@@ -444,6 +444,53 @@ def quick_interaction(request):
     return redirect("board")
 
 
+def _interaction_return_url(request, interaction):
+    next_url = request.POST.get("next") or request.GET.get("next", "")
+    if url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    if interaction.contact_id:
+        return reverse("contact_detail", args=[interaction.contact_id])
+    if interaction.job_id:
+        return reverse("job_detail", args=[interaction.job_id])
+    return reverse("board")
+
+
+@login_required
+def interaction_update(request, pk):
+    interaction = get_object_or_404(Interaction, pk=pk)
+    return_url = _interaction_return_url(request, interaction)
+    data = request.POST if request.method == "POST" else None
+    form = InteractionForm(data, instance=interaction)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Interaction updated.")
+        return redirect(return_url)
+    return render(
+        request,
+        "tracker/form_page.html",
+        {
+            "form": form,
+            "title": "Edit interaction",
+            "next_url": return_url,
+            "cancel_url": return_url,
+        },
+    )
+
+
+@login_required
+@require_POST
+def interaction_delete(request, pk):
+    interaction = get_object_or_404(Interaction, pk=pk)
+    return_url = _interaction_return_url(request, interaction)
+    interaction.delete()
+    messages.success(request, "Interaction deleted.")
+    return redirect(return_url)
+
+
 def _interaction_form_response(request, initial, fallback_url):
     data = request.POST.copy() if request.method == "POST" else None
     if data is not None and initial.get("contact"):

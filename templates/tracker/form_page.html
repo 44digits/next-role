@@ -6,10 +6,11 @@
     <h1>{{ title }}</h1>
     <form method="post" enctype="multipart/form-data">
       {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       {{ form.as_p }}
       <div class="form-actions">
         <button class="button primary" type="submit">Save</button>
-        <a class="button" href="{% url 'board' %}">Cancel</a>
+        <a class="button" href="{% if cancel_url %}{{ cancel_url }}{% else %}{% url 'board' %}{% endif %}">Cancel</a>
       </div>
     </form>
   </section>

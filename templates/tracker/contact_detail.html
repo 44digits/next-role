@@ -35,11 +35,14 @@
     <h2>Interaction history</h2>
     <ul class="timeline">
       {% for interaction in interactions %}
-        <li>
-          <strong>{{ interaction.get_kind_display }}</strong>
-          <time>{{ interaction.occurred_at|date:"Y-m-d H:i" }}</time>
-          {% if interaction.job %}<a href="{% url 'job_detail' interaction.job_id %}">{{ interaction.job.title }}</a> <span class="muted">{{ interaction.job.company.name }}</span>{% endif %}
-          {% if interaction.notes %}<p>{{ interaction.notes|linebreaksbr }}</p>{% endif %}
+        <li class="has-actions">
+          <div>
+            <strong>{{ interaction.get_kind_display }}</strong>
+            <time>{{ interaction.occurred_at|date:"Y-m-d H:i" }}</time>
+            {% if interaction.job %}<a href="{% url 'job_detail' interaction.job_id %}">{{ interaction.job.title }}</a> <span class="muted">{{ interaction.job.company.name }}</span>{% endif %}
+            {% if interaction.notes %}<p>{{ interaction.notes|linebreaksbr }}</p>{% endif %}
+          </div>
+          {% include "tracker/_interaction_actions.html" %}
         </li>
       {% empty %}<li class="muted">No interactions recorded.</li>{% endfor %}
     </ul>
