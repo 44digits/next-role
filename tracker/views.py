@@ -243,7 +243,11 @@ def job_update(request, pk):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": f"Edit {job.title}"},
+        {
+            "form": form,
+            "title": f"Edit {job.title}",
+            "cancel_url": reverse("job_detail", args=[job.pk]),
+        },
     )
 
 
@@ -289,7 +293,13 @@ def company_create(request):
         messages.success(request, "Company added.")
         return redirect("company_detail", pk=company.pk)
     return render(
-        request, "tracker/form_page.html", {"form": form, "title": "Add company"}
+        request,
+        "tracker/form_page.html",
+        {
+            "form": form,
+            "title": "Add company",
+            "cancel_url": reverse("company_list"),
+        },
     )
 
 
@@ -311,7 +321,11 @@ def company_update(request, pk):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": f"Edit {company.name}"},
+        {
+            "form": form,
+            "title": f"Edit {company.name}",
+            "cancel_url": reverse("company_detail", args=[company.pk]),
+        },
     )
 
 
@@ -329,7 +343,11 @@ def company_link_create(request, pk):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": f"Add link for {company.name}"},
+        {
+            "form": form,
+            "title": f"Add link for {company.name}",
+            "cancel_url": reverse("company_detail", args=[company.pk]),
+        },
     )
 
 
@@ -379,7 +397,13 @@ def contact_create(request):
         messages.success(request, "Contact added.")
         return redirect("contact_detail", pk=contact.pk)
     return render(
-        request, "tracker/form_page.html", {"form": form, "title": "Add contact"}
+        request,
+        "tracker/form_page.html",
+        {
+            "form": form,
+            "title": "Add contact",
+            "cancel_url": reverse("contact_list"),
+        },
     )
 
 
@@ -406,7 +430,11 @@ def contact_update(request, pk):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": f"Edit {contact.full_name}"},
+        {
+            "form": form,
+            "title": f"Edit {contact.full_name}",
+            "cancel_url": reverse("contact_detail", args=[contact.pk]),
+        },
     )
 
 
@@ -498,7 +526,11 @@ def _interaction_form_response(request, initial, fallback_url):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": "Record an interaction"},
+        {
+            "form": form,
+            "title": "Record an interaction",
+            "cancel_url": fallback_url,
+        },
     )
 
 
@@ -516,7 +548,11 @@ def job_link_create(request, pk):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": f"Add link for {job.title}"},
+        {
+            "form": form,
+            "title": f"Add link for {job.title}",
+            "cancel_url": reverse("job_detail", args=[job.pk]),
+        },
     )
 
 
@@ -553,7 +589,11 @@ def job_document_upload(request, pk):
     return render(
         request,
         "tracker/form_page.html",
-        {"form": form, "title": f"Add documents for {job.title}"},
+        {
+            "form": form,
+            "title": f"Add documents for {job.title}",
+            "cancel_url": reverse("job_detail", args=[job.pk]),
+        },
     )
 
 

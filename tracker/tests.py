@@ -251,6 +251,32 @@ class TrackerViewTests(TestCase):
             f'data-open-interaction data-job-id="{self.job.pk}">Log interaction<',
         )
 
+    def test_form_pages_cancel_back_to_the_page_they_came_from(self):
+        contact = Contact.objects.create(
+            company=self.company, first_name="Casey", last_name="Recruiter"
+        )
+        job_url = reverse("job_detail", args=[self.job.pk])
+        company_url = reverse("company_detail", args=[self.company.pk])
+        contact_url = reverse("contact_detail", args=[contact.pk])
+        cases = {
+            reverse("job_update", args=[self.job.pk]): job_url,
+            reverse("job_link_create", args=[self.job.pk]): job_url,
+            reverse("job_document_upload", args=[self.job.pk]): job_url,
+            reverse("company_update", args=[self.company.pk]): company_url,
+            reverse("company_link_create", args=[self.company.pk]): company_url,
+            reverse("contact_update", args=[contact.pk]): contact_url,
+            reverse("interaction_create", args=[contact.pk]): contact_url,
+            reverse("company_create"): reverse("company_list"),
+            reverse("contact_create"): reverse("contact_list"),
+        }
+
+        for form_url, cancel_url in cases.items():
+            with self.subTest(form_url=form_url):
+                response = self.client.get(form_url)
+                self.assertContains(
+                    response, f'<a class="button" href="{cancel_url}">Cancel</a>'
+                )
+
     def test_interaction_and_status_times_use_the_browser_time_zone(self):
         self.client.cookies["tz"] = "America/New_York"
         self.job.record_status(Job.Status.APPLIED)
