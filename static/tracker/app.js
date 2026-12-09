@@ -11,10 +11,23 @@ document.addEventListener("DOMContentLoaded", () => {
   const dialog = document.querySelector("#quick-interaction-dialog");
   const contactSelect = dialog?.querySelector("[name=contact]");
   const jobSelect = dialog?.querySelector("[name=job]");
+  const occurredAtInput = dialog?.querySelector("[name=occurred_at]");
+
+  // Value for a datetime-local input: the browser's local time, to the minute.
+  const localDateTimeValue = (date) => {
+    const pad = (number) => String(number).padStart(2, "0");
+    return (
+      `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+      `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+    );
+  };
 
   document.querySelectorAll("[data-open-interaction]").forEach((button) => {
     button.addEventListener("click", () => {
       if (!dialog) return;
+      if (occurredAtInput) {
+        occurredAtInput.value = localDateTimeValue(new Date());
+      }
       if (button.dataset.contactId) {
         contactSelect.value = button.dataset.contactId;
       }
