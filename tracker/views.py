@@ -44,13 +44,7 @@ from .posting_urls import normalize_posting_url
 def board(request):
     jobs = (
         Job.objects.select_related("company")
-        .prefetch_related(
-            "status_history",
-            Prefetch(
-                "interactions",
-                queryset=Interaction.objects.select_related("contact__company"),
-            ),
-        )
+        .prefetch_related("status_history")
         .annotate(latest_interaction_at=Max("interactions__occurred_at"))
     )
     jobs_by_status = {status: [] for status, _ in Job.Status.choices}

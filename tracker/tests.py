@@ -431,7 +431,7 @@ class TrackerViewTests(TestCase):
         self.assertIsNone(interaction.contact)
         self.assertEqual(interaction.job, self.job)
 
-    def test_agency_recruiter_interaction_shows_on_job_board_and_contact(self):
+    def test_agency_recruiter_interaction_shows_on_job_and_contact(self):
         agency = Company.objects.create(name="Acme Talent")
         recruiter = Contact.objects.create(
             company=agency, first_name="Pat", last_name="Agent"
@@ -453,7 +453,8 @@ class TrackerViewTests(TestCase):
         self.assertContains(job_page, "Pat Agent")
         self.assertContains(job_page, "Acme Talent")
         board = self.client.get(reverse("board"))
-        self.assertContains(board, "Pat Agent</a> (Acme Talent)")
+        self.assertContains(board, self.job.title)
+        self.assertNotContains(board, reverse("contact_detail", args=[recruiter.pk]))
         contact_page = self.client.get(reverse("contact_detail", args=[recruiter.pk]))
         self.assertContains(contact_page, self.job.title)
 
