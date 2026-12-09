@@ -2,7 +2,7 @@ import json
 import os
 import runpy
 import tempfile
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote, unquote
@@ -250,6 +250,45 @@ class TrackerViewTests(TestCase):
             response,
             f'data-open-interaction data-job-id="{self.job.pk}">Log interaction<',
         )
+
+    def test_interaction_and_status_times_use_the_browser_time_zone(self):
+        self.client.cookies["tz"] = "America/New_York"
+        self.job.record_status(Job.Status.APPLIED)
+        JobStatusHistory.objects.filter(job=self.job).update(
+            changed_at=datetime(2026, 12, 9, 14, 0, tzinfo=UTC)
+        )
+
+        response = self.client.post(
+            reverse("quick_interaction"),
+            {
+                "job": self.job.pk,
+                "kind": Interaction.Kind.EMAIL,
+                "occurred_at": "2026-12-09T09:30",
+                "next": reverse("job_detail", args=[self.job.pk]),
+            },
+        )
+        self.assertRedirects(response, reverse("job_detail", args=[self.job.pk]))
+        self.assertEqual(
+            Interaction.objects.get().occurred_at,
+            datetime(2026, 12, 9, 14, 30, tzinfo=UTC),
+        )
+
+        page = self.client.get(reverse("job_detail", args=[self.job.pk]))
+        self.assertContains(page, "<time>2026-12-09 09:00</time>", html=True)
+        self.assertContains(page, "<time>2026-12-09 09:30</time>", html=True)
+
+    def test_unknown_time_zone_cookie_falls_back_to_the_setting(self):
+        self.client.cookies["tz"] = "Not/AZone"
+        Interaction.objects.create(
+            job=self.job,
+            kind=Interaction.Kind.EMAIL,
+            occurred_at=datetime(2026, 12, 9, 14, 30, tzinfo=UTC),
+        )
+
+        with override_settings(TIME_ZONE="UTC"):
+            page = self.client.get(reverse("job_detail", args=[self.job.pk]))
+
+        self.assertContains(page, "<time>2026-12-09 14:30</time>", html=True)
 
     def test_job_detail_can_delete_job_and_attached_data(self):
         contact = Contact.objects.create(

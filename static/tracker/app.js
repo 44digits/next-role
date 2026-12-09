@@ -1,3 +1,12 @@
+// Tell the server the browser's time zone so it shows and reads times in it.
+(() => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) {
+    document.cookie =
+      `tz=${zone}; path=/; max-age=31536000; SameSite=Lax`;
+  }
+})();
+
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-close-window]").forEach((button) => {
     button.addEventListener("click", () => {
