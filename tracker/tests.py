@@ -243,6 +243,14 @@ class TrackerViewTests(TestCase):
             ["Engineer", "Newer status", "Older status"],
         )
 
+    def test_job_detail_has_log_interaction_button_for_job(self):
+        response = self.client.get(reverse("job_detail", args=[self.job.pk]))
+
+        self.assertContains(
+            response,
+            f'data-open-interaction data-job-id="{self.job.pk}">Log interaction<',
+        )
+
     def test_job_detail_can_delete_job_and_attached_data(self):
         contact = Contact.objects.create(
             company=self.company, first_name="Casey", last_name="Recruiter"

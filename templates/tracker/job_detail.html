@@ -10,6 +10,7 @@
     </div>
     <div class="button-row">
       <a class="button primary" href="{% url 'job_update' job.pk %}">Edit job</a>
+      <button type="button" class="button" data-open-interaction data-job-id="{{ job.pk }}">Log interaction</button>
       {% if posting_link %}<a class="button" href="{{ posting_link.url }}" target="_blank" rel="noopener noreferrer">Open posting</a>{% endif %}
       <form method="post" action="{% url 'job_delete' job.pk %}" onsubmit="return confirm('Delete this job, its history, and its documents? Its interactions are kept without a job. This cannot be undone.');">
         {% csrf_token %}<button class="button danger" type="submit">Delete job</button>
@@ -22,7 +23,7 @@
   </section>
   <div class="content-grid">
     <section class="panel">
-      <div class="section-heading"><h2>Contacts</h2><button type="button" class="button small" data-open-interaction data-job-id="{{ job.pk }}">Log interaction</button></div>
+      <h2>Contacts</h2>
       <ul class="item-list">
         {% for contact in job.linked_contacts %}
           <li><a href="{% url 'contact_detail' contact.pk %}">{{ contact.full_name }}</a><span class="muted">{{ contact.title }}{% if contact.title %} · {% endif %}{{ contact.company.name }}</span></li>
