@@ -417,6 +417,44 @@ class TrackerViewTests(TestCase):
             ["acme talent", "Alpha Co", "beta labs", "Example Inc.", "Zeta Inc."],
         )
 
+    def test_company_delete_removes_company_links_and_contacts(self):
+        company = Company.objects.create(name="Gone Co")
+        CompanyLink.objects.create(
+            company=company, label="Website", url="https://gone.example.com"
+        )
+        contact = Contact.objects.create(
+            company=company, first_name="Casey", last_name="Recruiter"
+        )
+        interaction = Interaction.objects.create(
+            contact=contact, kind=Interaction.Kind.OTHER
+        )
+
+        response = self.client.get(reverse("company_detail", args=[company.pk]))
+        self.assertContains(response, "Delete company")
+
+        response = self.client.get(reverse("company_delete", args=[company.pk]))
+        self.assertEqual(response.status_code, 405)
+
+        response = self.client.post(reverse("company_delete", args=[company.pk]))
+
+        self.assertRedirects(response, reverse("company_list"))
+        self.assertFalse(Company.objects.filter(pk=company.pk).exists())
+        self.assertFalse(CompanyLink.objects.filter(company_id=company.pk).exists())
+        self.assertFalse(Contact.objects.filter(pk=contact.pk).exists())
+        interaction.refresh_from_db()
+        self.assertIsNone(interaction.contact)
+
+    def test_company_delete_refuses_company_with_jobs(self):
+        response = self.client.post(
+            reverse("company_delete", args=[self.company.pk]), follow=True
+        )
+
+        self.assertRedirects(
+            response, reverse("company_detail", args=[self.company.pk])
+        )
+        self.assertContains(response, "Delete or move this company")
+        self.assertTrue(Company.objects.filter(pk=self.company.pk).exists())
+
     def test_company_detail_shows_notes_panel(self):
         self.company.notes = "Met the team\nat a meetup"
         self.company.save()

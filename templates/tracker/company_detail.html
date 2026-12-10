@@ -7,7 +7,12 @@
       <p class="eyebrow">Company</p>
       <h1>{{ company.name }}</h1>
     </div>
-    <a class="button" href="{% url 'company_update' company.pk %}">Edit company</a>
+    <div class="button-row">
+      <a class="button" href="{% url 'company_update' company.pk %}">Edit company</a>
+      <form method="post" action="{% url 'company_delete' company.pk %}" onsubmit="return confirm('Delete this company, its links, and its contacts? Interactions are kept without a contact. This cannot be undone.');">
+        {% csrf_token %}<button class="button danger" type="submit">Delete company</button>
+      </form>
+    </div>
   </div>
   <section class="panel">
     <h2>Notes</h2>

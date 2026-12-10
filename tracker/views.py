@@ -330,6 +330,18 @@ def company_update(request, pk):
 
 
 @login_required
+@require_POST
+def company_delete(request, pk):
+    company = get_object_or_404(Company, pk=pk)
+    if company.jobs.exists():
+        messages.error(request, "Delete or move this company's jobs first.")
+        return redirect("company_detail", pk=company.pk)
+    company.delete()
+    messages.success(request, "Company deleted.")
+    return redirect("company_list")
+
+
+@login_required
 def company_link_create(request, pk):
     company = get_object_or_404(Company, pk=pk)
     data = request.POST if request.method == "POST" else None
