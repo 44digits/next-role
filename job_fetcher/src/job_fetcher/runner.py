@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 from uuid import uuid4
 
-from .adapters import AdapterRegistry, PaginationError, SiteScrapeError
+from .adapters import AdapterRegistry, PaginationError, SiteScrapeError, is_retryable
 from .api_client import APIClientError
 from .config import CompanyConfig, FetcherConfig, SiteConfig
 from .filtering import match_posting
@@ -54,9 +54,15 @@ class JobFetcher:
                     self._process_site(company, site, summary, stats)
                 except SiteScrapeError as error:
                     summary.failures += 1
+                    retryable = is_retryable(error)
+                    if retryable:
+                        summary.retry_sites.append((company, site))
                     stats.site_errors.append(
                         SiteError(
-                            site_url=site.url, adapter=site.adapter, error=str(error)
+                            site_url=site.url,
+                            adapter=site.adapter,
+                            error=str(error),
+                            retryable=retryable,
                         )
                     )
                     log_event(
@@ -69,6 +75,7 @@ class JobFetcher:
                         site_url=site.url,
                         phase=error.phase,
                         error_type=type(error).__name__,
+                        retryable=retryable,
                         error=str(error),
                     )
 

@@ -51,14 +51,40 @@ def parse_config(payload: Any) -> FetcherConfig:
     root = _mapping(payload, "config")
     _check_keys(root, {"companies"}, {"companies"}, "config")
     companies_value = root["companies"]
-    if not isinstance(companies_value, list) or not companies_value:
-        raise ConfigurationError("config.companies must be a non-empty array.")
+    # An empty list is valid: a retry file from a run with no retryable
+    # failures lists no companies, and running it fetches nothing.
+    if not isinstance(companies_value, list):
+        raise ConfigurationError("config.companies must be an array.")
 
     companies = tuple(
         _parse_company(company, f"config.companies[{index}]")
         for index, company in enumerate(companies_value)
     )
     return FetcherConfig(companies=companies)
+
+
+def config_to_payload(config: FetcherConfig) -> dict[str, Any]:
+    """Return the JSON-ready form of config, which parse_config accepts."""
+    return {"companies": [_company_payload(company) for company in config.companies]}
+
+
+def _company_payload(company: CompanyConfig) -> dict[str, Any]:
+    return {
+        "name": company.name,
+        "links": [{"label": link.label, "url": link.url} for link in company.links],
+        "keywords": list(company.keywords),
+        "keyword_match": company.keyword_match,
+        "locations": list(company.locations),
+        "sites": [
+            {
+                "adapter": site.adapter,
+                "url": site.url,
+                "search_inputs": site.search_inputs,
+                "max_pages": site.max_pages,
+            }
+            for site in company.sites
+        ],
+    }
 
 
 def _parse_company(value: Any, path: str) -> CompanyConfig:

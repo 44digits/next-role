@@ -1,6 +1,12 @@
+import json
 import unittest
 
-from job_fetcher.config import ConfigurationError, load_config_json, parse_config
+from job_fetcher.config import (
+    ConfigurationError,
+    config_to_payload,
+    load_config_json,
+    parse_config,
+)
 
 
 def valid_config():
@@ -63,10 +69,21 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaisesRegex(ConfigurationError, "Invalid JSON"):
             load_config_json('{"companies":')
 
-    def test_empty_company_or_site_lists_are_rejected(self):
-        with self.assertRaisesRegex(ConfigurationError, "non-empty array"):
-            parse_config({"companies": []})
+    def test_empty_company_list_is_accepted(self):
+        self.assertEqual(parse_config({"companies": []}).companies, ())
 
+    def test_non_array_company_list_is_rejected(self):
+        with self.assertRaisesRegex(ConfigurationError, "companies must be an array"):
+            parse_config({"companies": {}})
+
+    def test_config_payload_round_trips(self):
+        config = parse_config(valid_config())
+
+        payload = config_to_payload(config)
+
+        self.assertEqual(parse_config(json.loads(json.dumps(payload))), config)
+
+    def test_empty_site_list_is_rejected(self):
         payload = valid_config()
         payload["companies"][0]["sites"] = []
         with self.assertRaisesRegex(ConfigurationError, "sites must be a non-empty"):

@@ -1,6 +1,7 @@
 import http.client
 import logging
 import unittest
+import urllib.error
 
 from job_fetcher.adapters import AdapterRegistry, SiteScrapeError
 from job_fetcher.api_client import APIClientError
@@ -137,9 +138,69 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary.imported, 1)
         site_error = summary.company_stats[0].site_errors[0]
         self.assertIn("IncompleteRead", site_error.error)
+        self.assertTrue(site_error.retryable)
         self.assertEqual(
             importer.submissions, [("Working Co", "https://working.example/jobs/1")]
         )
+
+    def test_retryable_failures_are_collected_for_the_retry_config(self):
+        rate_limited = company("Limited", "limited")
+        rate_limited["sites"].append(
+            {"adapter": "working", "url": "https://limited.example/other"}
+        )
+        config = site_config(
+            [
+                rate_limited,
+                company("BadInput", "bad_input"),
+                company("Down", "down"),
+            ]
+        )
+        too_many = urllib.error.HTTPError(
+            "https://limited.example/jobs", 429, "Too Many Requests", {}, None
+        )
+        limited_error = SiteScrapeError("rate limited")
+        limited_error.__cause__ = too_many
+        adapters = AdapterRegistry()
+        adapters.register("limited", FakeAdapter(limited_error))
+        adapters.register("working", FakeAdapter([PostingPage(())]))
+        adapters.register(
+            "bad_input", FakeAdapter(SiteScrapeError("bad search_inputs"))
+        )
+        adapters.register(
+            "down", FakeAdapter(SiteScrapeError("skipped", retryable=True))
+        )
+
+        summary = JobFetcher(
+            config, adapters, FakeImporter(), quiet_logger(), run_id="run-test"
+        ).run()
+
+        self.assertEqual(summary.failures, 3)
+        retry = summary.retry_config()
+        self.assertEqual(
+            [
+                (item.name, [site.url for site in item.sites])
+                for item in retry.companies
+            ],
+            [
+                ("Limited", ["https://limited.example/jobs"]),
+                ("Down", ["https://down.example/jobs"]),
+            ],
+        )
+        self.assertEqual(retry.companies[0].keywords, ("python",))
+        self.assertFalse(summary.company_stats[1].site_errors[0].retryable)
+
+    def test_empty_config_runs_nothing(self):
+        summary = JobFetcher(
+            site_config([]),
+            AdapterRegistry(),
+            FakeImporter(),
+            quiet_logger(),
+            run_id="run-test",
+        ).run()
+
+        self.assertEqual(summary.exit_code, 0)
+        self.assertEqual(summary.sites, 0)
+        self.assertEqual(summary.retry_config().companies, ())
 
     def test_pagination_fetches_pages_and_stops_at_terminal_page(self):
         config = site_config([company("Acme", "paged")])

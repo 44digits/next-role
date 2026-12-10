@@ -63,15 +63,19 @@ uv run ruff format --check src tests
 ```
 
 Start the tracker app, create a scraper service user's API token as described in
-the root README, export the API URL and token, and pipe your JSON configuration
-file through standard input:
+the root README, export the API URL and token, and pass your JSON configuration
+file with `--config PATH` (or pipe it through standard input, which is read when
+`--config` is not given):
 
 ```sh
 export JOB_IMPORT_API_URL='http://127.0.0.1:8000'
 export JOB_IMPORT_API_TOKEN='replace-with-service-token'
 PYTHONPATH=src uv run --no-dev python -m job_fetcher \
-  < /path/to/job-fetcher-config.json
+  --config /path/to/job-fetcher-config.json
 ```
+
+A configuration with an empty company list (`{"companies": []}`) is valid; the
+run fetches nothing and exits zero.
 
 On the Raspberry Pi, the root README's systemd timer runs the same command on a
 schedule, reading the URL and token from the project's `.env` file. The API
@@ -110,13 +114,49 @@ logs `report_written` with the file path. See
 [example-report.html](./example-report.html) for a demo report made from
 fictional data.
 
+## Retry file
+
+Some site failures clear up on their own: rate limits (HTTP 429), server errors
+(5xx), timeouts and dropped connections. Pass `--retry-dir DIR` to write, at the
+end of each run, a configuration listing only those sites, so a later run can
+fetch just them:
+
+```sh
+PYTHONPATH=src uv run --no-dev python -m job_fetcher \
+  --config /path/to/job-fetcher-config.json \
+  --report-dir ~/.local/share/next-role/reports \
+  --retry-dir ~/.local/share/next-role/retry
+```
+
+Each file is named `next-role-job-fetcher-retry_YYMMDD-HHMMSS.json` from the
+run's local start time and uses the normal configuration format: every company
+with a retryable failure, with all its fields but only its failed sites. Other
+failures, such as invalid `search_inputs`, parse errors and unknown adapters,
+are left out because a rerun would fail the same way; they still appear in the
+report. When nothing needs a retry, the file holds `{"companies": []}`.
+
+Files are never overwritten or deleted, so clean them up separately. To rerun
+the newest one later:
+
+```sh
+PYTHONPATH=src uv run --no-dev python -m job_fetcher \
+  --config "$(ls -t ~/.local/share/next-role/retry/*.json | head -1)" \
+  --report-dir ~/.local/share/next-role/reports \
+  --retry-dir ~/.local/share/next-role/retry
+```
+
+If the file cannot be written, the run logs `retry_config_failed` and exits
+nonzero; otherwise it logs `retry_config_written` with the file path.
+
 ## Adapters, errors, and logs
 
 Implement `SiteAdapter.fetch_page(site, cursor)` in a Python module under
 `adapters/`, then register it with the module's `register(registry)` function.
 Prefer a site's documented public API/feed; otherwise implement site-specific
 HTML retrieval and parsing. Adapters should raise `SiteScrapeError` for request
-or parsing failures. For job boards that list many employers, an adapter may
+or parsing failures, chained (`raise ... from error`) to the underlying error.
+The runner decides from that cause whether a failure belongs in the retry file;
+an adapter can decide itself with `SiteScrapeError(..., retryable=True)`. For job boards that list many employers, an adapter may
 set `JobPosting.company` to the posting's hiring organization; the job-import
 client then sends that name instead of the configured company name (the
 configured company links are still sent). Do not bypass login, anti-bot
@@ -126,7 +166,7 @@ See [example.md](./example.md) for a generic JSON-feed adapter, its registration
 and matching configuration and response examples.
 
 The fetcher writes structured JSON logs to stdout. A site or posting failure is
-recorded with company/site context and does not stop later companies from
-running. The final summary reports imports, duplicates, skips, and failures;
+recorded with company/site context, including whether it is `retryable`, and
+does not stop later companies from running. The final summary reports imports, duplicates, skips, and failures;
 the process exits nonzero after the run if any site or posting failed. Transient
 job-import API errors are retried with bounded backoff.

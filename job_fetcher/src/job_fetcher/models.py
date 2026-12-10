@@ -1,5 +1,7 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+
+from .config import CompanyConfig, FetcherConfig, SiteConfig
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,8 @@ class SiteError:
     site_url: str
     adapter: str
     error: str
+    # Whether a later run could succeed (a rate limit, server or network error).
+    retryable: bool = False
 
 
 @dataclass
@@ -55,12 +59,28 @@ class RunSummary:
     location_unknown: int = 0
     failures: int = 0
     company_stats: list[CompanyStats] = field(default_factory=list)
+    # Sites that failed with a retryable error, in run order.
+    retry_sites: list[tuple[CompanyConfig, SiteConfig]] = field(default_factory=list)
     started_at: datetime | None = None
     finished_at: datetime | None = None
 
     @property
     def exit_code(self) -> int:
         return 1 if self.failures else 0
+
+    def retry_config(self) -> FetcherConfig:
+        """The config for a later run: each company with only its failed sites."""
+        sites: dict[int, list[SiteConfig]] = {}
+        companies: dict[int, CompanyConfig] = {}
+        for company, site in self.retry_sites:
+            companies.setdefault(id(company), company)
+            sites.setdefault(id(company), []).append(site)
+        return FetcherConfig(
+            companies=tuple(
+                replace(company, sites=tuple(sites[key]))
+                for key, company in companies.items()
+            )
+        )
 
     def as_dict(self) -> dict[str, int]:
         return {

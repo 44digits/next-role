@@ -2,7 +2,7 @@ import argparse
 import logging
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from uuid import uuid4
@@ -13,6 +13,7 @@ from .config import ConfigurationError, FetcherConfig, load_config_json
 from .logging_utils import configure_logging, log_event
 from .models import RunSummary
 from .report import write_report
+from .retry import write_retry_config
 from .runner import JobFetcher
 
 
@@ -75,8 +76,18 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m job_fetcher",
         description=(
-            "Fetch job postings using the JSON configuration read from standard "
-            "input and submit matches to the job-import API."
+            "Fetch job postings using a JSON configuration and submit matches to "
+            "the job-import API."
+        ),
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help=(
+            "Optional. Read the JSON configuration from PATH, such as a retry "
+            "file. Without it, the configuration is read from standard input."
         ),
     )
     parser.add_argument(
@@ -89,6 +100,19 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
             "next-role-job-fetcher_YYMMDD-HHMMSS.html. DIR is created if needed."
         ),
     )
+    parser.add_argument(
+        "--retry-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "Optional. Write a retry configuration to DIR, named "
+            "next-role-job-fetcher-retry_YYMMDD-HHMMSS.json, listing the sites "
+            "that failed with a rate limit, server or network error. It lists "
+            "no companies when nothing needs a retry. Pass it to --config for a "
+            "later run. DIR is created if needed; existing files are kept."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -97,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     logger = configure_logging()
     run_id = str(uuid4())
     try:
-        config = load_config_json(sys.stdin.read())
+        config = load_config_json(_read_config(arguments.config))
     except ConfigurationError as error:
         log_event(
             logger,
@@ -118,25 +142,57 @@ def main(argv: list[str] | None = None) -> int:
             error=str(error),
         )
         return 2
-    if arguments.report_dir is None:
-        return summary.exit_code
+    exit_code = summary.exit_code
+    if arguments.report_dir is not None:
+        exit_code = _write_output(
+            logger,
+            run_id,
+            "report",
+            arguments.report_dir,
+            lambda: write_report(arguments.report_dir, summary),
+            exit_code,
+        )
+    if arguments.retry_dir is not None:
+        exit_code = _write_output(
+            logger,
+            run_id,
+            "retry_config",
+            arguments.retry_dir,
+            lambda: write_retry_config(arguments.retry_dir, summary),
+            exit_code,
+        )
+    return exit_code
+
+
+def _read_config(path: Path | None) -> str:
+    if path is None:
+        return sys.stdin.read()
     try:
-        report_path = write_report(arguments.report_dir, summary)
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ConfigurationError(f"Cannot read config file {str(path)!r}: {error}")
+
+
+def _write_output(
+    logger: logging.Logger,
+    run_id: str,
+    kind: str,
+    directory: Path,
+    write: Callable[[], Path],
+    exit_code: int,
+) -> int:
+    """Write one output file, logging the result; a failure fails the run."""
+    try:
+        path = write()
     except OSError as error:
         log_event(
             logger,
             logging.ERROR,
-            "report_failed",
+            f"{kind}_failed",
             run_id=run_id,
-            report_dir=str(arguments.report_dir),
+            directory=str(directory),
             error=str(error),
         )
-        return summary.exit_code or 1
-    log_event(
-        logger,
-        logging.INFO,
-        "report_written",
-        run_id=run_id,
-        path=str(report_path),
-    )
-    return summary.exit_code
+        return exit_code or 1
+    log_event(logger, logging.INFO, f"{kind}_written", run_id=run_id, path=str(path))
+    return exit_code

@@ -112,18 +112,64 @@ class ReportTests(unittest.TestCase):
 
 
 class CommandLineReportTests(unittest.TestCase):
-    def run_main(self, argv, summary=None):
+    def run_main(self, argv, summary=None, stdin=VALID_CONFIG):
         output = io.StringIO()
         with (
             mock.patch.object(
                 cli, "run_config", return_value=summary or sample_summary()
-            ),
-            mock.patch("sys.stdin", io.StringIO(VALID_CONFIG)),
+            ) as run,
+            mock.patch("sys.stdin", io.StringIO(stdin)),
             mock.patch("sys.stdout", output),
         ):
             exit_code = cli.main(argv)
+        self.run_config = run
         events = [json.loads(line)["event"] for line in output.getvalue().splitlines()]
         return exit_code, events
+
+    def test_config_option_reads_the_file_instead_of_stdin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "retry.json"
+            path.write_text('{"companies": []}', encoding="utf-8")
+            exit_code, events = self.run_main(["--config", str(path)], stdin="")
+
+        config = self.run_config.call_args.args[0]
+        self.assertEqual(config.companies, ())
+        self.assertNotIn("configuration_failed", events)
+
+    def test_stdin_is_read_without_config_option(self):
+        self.run_main([])
+
+        config = self.run_config.call_args.args[0]
+        self.assertEqual([company.name for company in config.companies], ["Acme"])
+
+    def test_missing_config_file_is_a_configuration_error(self):
+        exit_code, events = self.run_main(["--config", "/nonexistent/config.json"])
+
+        self.assertEqual(exit_code, 2)
+        self.assertIn("configuration_failed", events)
+        self.run_config.assert_not_called()
+
+    def test_retry_dir_option_writes_retry_config(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            exit_code, events = self.run_main(["--retry-dir", temporary])
+
+            files = [path.name for path in Path(temporary).iterdir()]
+            payload = json.loads(
+                (Path(temporary) / files[0]).read_text(encoding="utf-8")
+            )
+        self.assertEqual(files, ["next-role-job-fetcher-retry_261203-060509.json"])
+        self.assertEqual(payload, {"companies": []})
+        self.assertIn("retry_config_written", events)
+
+    def test_unwritable_retry_dir_fails_the_run(self):
+        summary = sample_summary()
+        summary.failures = 0
+        with tempfile.TemporaryDirectory() as temporary:
+            blocker = Path(temporary) / "not-a-directory"
+            blocker.write_text("", encoding="utf-8")
+            exit_code, events = self.run_main(["--retry-dir", str(blocker)], summary)
+        self.assertEqual(exit_code, 1)
+        self.assertIn("retry_config_failed", events)
 
     def test_no_report_without_option(self):
         with mock.patch.object(cli, "write_report") as write:
