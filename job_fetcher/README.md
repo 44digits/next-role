@@ -1,7 +1,7 @@
 # Job Fetcher
 
 The fetcher is a separate, one-shot Python command-line program. It reads a JSON
-configuration from standard input, fetches listings through registered site
+configuration from a file (`--config`) or standard input, fetches listings through registered site
 adapters, filters them, and submits matches to the authenticated Next Role
 job-import API. It does not connect to the tracker database or run its own
 scheduler.
@@ -77,9 +77,25 @@ PYTHONPATH=src uv run --no-dev python -m job_fetcher \
 A configuration with an empty company list (`{"companies": []}`) is valid; the
 run fetches nothing and exits zero.
 
-On the Raspberry Pi, the root README's systemd timer runs the same command on a
-schedule, reading the URL and token from the project's `.env` file. The API
-token is kept separate from the JSON configuration and out of Git.
+### Command-line options
+
+All options are optional.
+
+| Option | Effect |
+| --- | --- |
+| `--config PATH` | Read the JSON configuration from `PATH`, such as the main config or a retry file. Without it, the configuration is read from standard input. |
+| `--report-dir DIR` | Write an HTML run report to `DIR`; see [Run report](#run-report). |
+| `--retry-dir DIR` | Write a retry file to `DIR` listing the sites that failed with a rate limit, server or network error; see [Retry file](#retry-file). |
+| `-h`, `--help` | Show the options and exit. |
+
+`DIR` is created if it is missing. The exit status is 0 when every site and
+posting succeeded, 1 when any failed or an output file could not be written,
+and 2 when the configuration cannot be read or is invalid, or startup fails.
+
+On the Raspberry Pi, the root README's systemd timer runs the fetcher on a
+schedule, piping the configuration through standard input and reading the URL
+and token from the project's `.env` file. The API token is kept separate from
+the JSON configuration and out of Git.
 
 For a future Lambda deployment, `job_fetcher.lambda_handler.handler(event,
 context)` accepts the event as the same JSON configuration object. A scheduled
@@ -93,8 +109,8 @@ to write one report per run into `DIR` (created if it is missing):
 
 ```sh
 PYTHONPATH=src uv run --no-dev python -m job_fetcher \
-  --report-dir ~/.local/share/next-role/reports \
-  < /path/to/job-fetcher-config.json
+  --config /path/to/job-fetcher-config.json \
+  --report-dir ~/.local/share/next-role/reports
 ```
 
 Each report is named `next-role-job-fetcher_YYMMDD-HHMMSS.html` from the run's
