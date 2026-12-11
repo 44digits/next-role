@@ -119,6 +119,42 @@ class RetryFileTests(unittest.TestCase):
         )
         self.assertEqual(parse_config(payload).companies[0].sites, (company.sites[1],))
 
+    def test_leaves_credential_search_inputs_out(self):
+        company = parse_config(
+            {
+                "companies": [
+                    {
+                        "name": "USGS",
+                        "links": [{"label": "Careers", "url": "https://usgs.example"}],
+                        "sites": [
+                            {
+                                "adapter": "usajobs",
+                                "url": "https://www.usajobs.gov/search/results/",
+                                "search_inputs": {
+                                    "organizations": ["IN08"],
+                                    "api_key": "secret-key",
+                                    "api_email": "me@example.com",
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        ).companies[0]
+        summary = RunSummary(
+            started_at=STARTED_AT, retry_sites=[(company, company.sites[0])]
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            path = write_retry_config(Path(temporary), summary)
+            text = path.read_text(encoding="utf-8")
+
+        self.assertNotIn("secret-key", text)
+        self.assertNotIn("me@example.com", text)
+        site = json.loads(text)["companies"][0]["sites"][0]
+        self.assertEqual(site["search_inputs"], {"organizations": ["IN08"]})
+        # The retry run's config is untouched.
+        self.assertEqual(company.sites[0].search_inputs["api_key"], "secret-key")
+
     def test_writes_empty_list_when_nothing_failed(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = write_retry_config(

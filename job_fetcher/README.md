@@ -97,6 +97,13 @@ schedule, piping the configuration through standard input and reading the URL
 and token from the project's `.env` file. The API token is kept separate from
 the JSON configuration and out of Git.
 
+The `usajobs` adapter needs a USAJOBS Search API key and the email address it
+was issued to. Set them per site as the `api_key` and `api_email` search
+inputs, or as `USAJOBS_API_KEY` and `USAJOBS_EMAIL` in `.env` (or exported for
+a local run); a search input that is unset or blank falls back to its
+environment variable. Without either, USAJOBS sites fail with a configuration
+error and the rest of the run goes ahead.
+
 For a future Lambda deployment, `job_fetcher.lambda_handler.handler(event,
 context)` accepts the event as the same JSON configuration object. A scheduled
 event should pass that object as its input. API credentials remain environment
@@ -150,6 +157,11 @@ with a retryable failure, with all its fields but only its failed sites. Other
 failures, such as invalid `search_inputs`, parse errors and unknown adapters,
 are left out because a rerun would fail the same way; they still appear in the
 report. When nothing needs a retry, the file holds `{"companies": []}`.
+
+Credential search inputs (`api_key` and `api_email`) are never written to a
+retry file, so a secret in the main configuration stays there. A retried site
+that needs credentials therefore reads them from the environment: for USAJOBS,
+set `USAJOBS_API_KEY` and `USAJOBS_EMAIL` if its sites may be retried.
 
 Files are never overwritten or deleted, so clean them up separately. To rerun
 the newest one later:
