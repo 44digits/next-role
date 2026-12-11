@@ -1,6 +1,6 @@
 ---
 description: Create a job_fetcher site adapter for a company's careers page
-argument-hint: <company name> <careers URL> [title keywords; default GIS or Geospatial]
+argument-hint: <company name> <careers URL> [title keywords; default GIS, Geospatial or FME]
 ---
 Create a job_fetcher adapter from this request:
 
@@ -9,8 +9,8 @@ $ARGUMENTS
 From the request above, work out the company name, the careers-page URL and the
 title keywords (for example "GIS or Geospatial in the title"). If the company
 name or URL is missing, ask before doing anything else. If no keywords are given,
-default to "GIS" or "Geospatial" in the title (`keywords: ["GIS", "Geospatial"]`,
-`keyword_match: "any"`).
+default to "GIS", "Geospatial" or "FME" in the title
+(`keywords: ["GIS", "Geospatial", "FME"]`, `keyword_match: "any"`).
 
 Follow the existing conventions:
 
