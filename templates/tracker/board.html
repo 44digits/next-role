@@ -17,8 +17,11 @@
       <section class="kanban-column" data-status-column="{{ column.key }}">
         <h2>{{ column.label }} <span class="count">{{ column.jobs|length }}</span></h2>
         {% for job in column.jobs %}
-          <article class="job-card" draggable="true" data-job-card data-job-id="{{ job.pk }}" aria-label="Drag {{ job.title }} to change status">
-            <h3><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a></h3>
+          <article class="job-card{% if job.is_priority %} priority{% endif %}" draggable="true" data-job-card data-job-id="{{ job.pk }}" aria-label="Drag {{ job.title }} to change status">
+            <div class="job-card-header">
+              <h3><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a></h3>
+              {% url 'board' as board_url %}{% include "tracker/_priority_toggle.html" with next=board_url %}
+            </div>
             <p class="muted"><a href="{% url 'company_detail' job.company_id %}">{{ job.company.name }}</a></p>
             <p class="muted"><time datetime="{{ job.last_activity_at|date:'c' }}">{{ job.last_activity_at|date:"Y M d" }}</time></p>
             <form method="post" action="{% url 'job_change_status' job.pk %}" class="status-form" data-status-form hidden>

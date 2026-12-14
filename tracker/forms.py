@@ -6,6 +6,7 @@ from .models import (
     Company,
     CompanyLink,
     Contact,
+    DeletedJobPosting,
     Interaction,
     Job,
     JobDocument,
@@ -107,7 +108,11 @@ class ContactFilterForm(forms.Form):
 
 
 class JobForm(StyledModelForm):
-    posting_url = forms.URLField(label="Job posting URL")
+    posting_url = forms.URLField(
+        label="Job posting URL",
+        required=False,
+        help_text="Leave blank for jobs sent by LinkedIn message or email.",
+    )
     status = forms.ChoiceField(choices=Job.Status.choices)
 
     class Meta:
@@ -115,8 +120,10 @@ class JobForm(StyledModelForm):
         fields = [
             "company",
             "title",
+            "is_priority",
             "notes",
         ]
+        labels = {"is_priority": "Priority"}
         widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, **kwargs):
@@ -130,23 +137,36 @@ class JobForm(StyledModelForm):
         else:
             self.initial.setdefault("status", Job.Status.FOUND)
 
+    def clean_posting_url(self):
+        url = self.cleaned_data["posting_url"]
+        if not url:
+            return ""
+        url = normalize_posting_url(url)
+        other_jobs = Job.objects.filter(links__url=url)
+        if self.instance.pk:
+            other_jobs = other_jobs.exclude(pk=self.instance.pk)
+        if other_jobs.exists():
+            raise forms.ValidationError("Another job already has this posting URL.")
+        if DeletedJobPosting.objects.filter(url=url).exists():
+            raise forms.ValidationError("This posting belongs to a deleted job.")
+        return url
+
     def save(self, commit=True):
         job = super().save(commit=commit)
         if not commit:
             return job
+        posting_url = self.cleaned_data["posting_url"]
         with transaction.atomic():
             if self.cleaned_data["status"] != job.status:
                 job.record_status(self.cleaned_data["status"])
             link = job.links.filter(label="Job posting").first()
-            if link:
-                link.url = self.cleaned_data["posting_url"]
+            if link and not posting_url:
+                link.delete()
+            elif link:
+                link.url = posting_url
                 link.save(update_fields=["url"])
-            else:
-                JobLink.objects.create(
-                    job=job,
-                    label="Job posting",
-                    url=self.cleaned_data["posting_url"],
-                )
+            elif posting_url:
+                JobLink.objects.create(job=job, label="Job posting", url=posting_url)
         return job
 
 

@@ -16,6 +16,11 @@ urlpatterns = [
     path("jobs/<int:pk>/edit/", views.job_update, name="job_update"),
     path("jobs/<int:pk>/delete/", views.job_delete, name="job_delete"),
     path("jobs/<int:pk>/status/", views.job_change_status, name="job_change_status"),
+    path(
+        "jobs/<int:pk>/priority/",
+        views.job_toggle_priority,
+        name="job_toggle_priority",
+    ),
     path("jobs/<int:pk>/links/new/", views.job_link_create, name="job_link_create"),
     path(
         "jobs/<int:pk>/links/<int:link_pk>/delete/",

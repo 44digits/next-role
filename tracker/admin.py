@@ -47,8 +47,8 @@ class CompanyAdmin(admin.ModelAdmin):
 
 @admin.register(Job)
 class JobAdmin(admin.ModelAdmin):
-    list_display = ["title", "company", "status", "updated_at"]
-    list_filter = ["company"]
+    list_display = ["title", "company", "is_priority", "status", "updated_at"]
+    list_filter = ["is_priority", "company"]
     search_fields = ["title", "company__name"]
     inlines = [JobLinkInline, JobStatusHistoryInline]
 

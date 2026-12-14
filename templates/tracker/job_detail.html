@@ -6,7 +6,10 @@
     <div>
       <p class="job-company-name"><a href="{% url 'company_detail' job.company_id %}">{{ job.company.name }}</a></p>
       <p class="eyebrow">{{ job.get_status_display }}</p>
-      <h1>{{ job.title }}</h1>
+      <div class="job-title-row">
+        <h1>{{ job.title }}</h1>
+        {% include "tracker/_priority_toggle.html" with next=request.path %}
+      </div>
     </div>
     <div class="button-row">
       <a class="button primary" href="{% url 'job_update' job.pk %}">Edit job</a>

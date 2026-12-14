@@ -60,10 +60,12 @@ def board(request):
         job.last_activity_at = max(c for c in candidates if c is not None)
         jobs_by_status[job.status].append(job)
 
-    # Newest activity first, matching the date shown on each card. The sort is
-    # stable, so ties keep the model's default ordering.
+    # Priority jobs first, then newest activity first, matching the date shown
+    # on each card. The sort is stable, so ties keep the model's default ordering.
     for column_jobs in jobs_by_status.values():
-        column_jobs.sort(key=lambda job: job.last_activity_at, reverse=True)
+        column_jobs.sort(
+            key=lambda job: (job.is_priority, job.last_activity_at), reverse=True
+        )
 
     columns = [
         {"key": status, "label": label, "jobs": jobs_by_status[status]}
@@ -272,6 +274,16 @@ def job_change_status(request, pk):
     else:
         job.record_status(status)
         messages.success(request, "Job status updated.")
+    return _safe_redirect(request, request.POST.get("next"), "board")
+
+
+@login_required
+@require_POST
+def job_toggle_priority(request, pk):
+    job = get_object_or_404(Job, pk=pk)
+    # update() leaves updated_at alone, so starring a job doesn't count as
+    # activity on it.
+    Job.objects.filter(pk=job.pk).update(is_priority=not job.is_priority)
     return _safe_redirect(request, request.POST.get("next"), "board")
 
 

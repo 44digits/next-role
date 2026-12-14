@@ -1,0 +1,5 @@
+<form method="post" action="{% url 'job_toggle_priority' job.pk %}" class="priority-form">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="priority-toggle{% if job.is_priority %} on{% endif %}" aria-pressed="{{ job.is_priority|yesno:'true,false' }}" aria-label="Priority: {{ job.title }}" title="{% if job.is_priority %}Remove priority{% else %}Mark as priority{% endif %}">{% if job.is_priority %}★{% else %}☆{% endif %}</button>
+</form>

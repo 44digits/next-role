@@ -237,6 +237,42 @@ button {
   font-size: 0.9rem;
 }
 
+.job-card.priority {
+  border-left: 4px solid #d99a1e;
+}
+
+.job-card-header,
+.job-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.job-title-row {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.priority-form {
+  margin: 0;
+}
+
+.priority-toggle {
+  padding: 0 0.1rem;
+  color: #9aa8b2;
+  background: transparent;
+  border: 0;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.priority-toggle:hover,
+.priority-toggle.on {
+  color: #d99a1e;
+}
+
 .content-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

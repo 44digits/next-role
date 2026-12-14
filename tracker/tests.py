@@ -391,6 +391,118 @@ class TrackerViewTests(TestCase):
             ).exists()
         )
 
+    def test_job_form_creates_job_without_posting_url(self):
+        response = self.client.post(
+            reverse("job_create"),
+            {
+                "company": self.company.pk,
+                "title": "Referred role",
+                "posting_url": "",
+                "status": Job.Status.FOUND,
+            },
+        )
+
+        created_job = Job.objects.get(title="Referred role")
+        self.assertRedirects(response, reverse("job_detail", args=[created_job.pk]))
+        self.assertFalse(created_job.links.exists())
+        response = self.client.get(reverse("job_detail", args=[created_job.pk]))
+        self.assertNotContains(response, "Open posting")
+
+    def test_job_form_clearing_posting_url_removes_link(self):
+        response = self.client.post(
+            reverse("job_update", args=[self.job.pk]),
+            {
+                "company": self.company.pk,
+                "title": "Engineer",
+                "posting_url": "",
+                "status": Job.Status.FOUND,
+            },
+        )
+
+        self.assertRedirects(response, reverse("job_detail", args=[self.job.pk]))
+        self.assertFalse(self.job.links.filter(label="Job posting").exists())
+
+    def test_job_form_keeps_its_own_posting_url(self):
+        response = self.client.post(
+            reverse("job_update", args=[self.job.pk]),
+            {
+                "company": self.company.pk,
+                "title": "Senior engineer",
+                "posting_url": "https://example.com/jobs/1",
+                "status": Job.Status.FOUND,
+            },
+        )
+
+        self.assertRedirects(response, reverse("job_detail", args=[self.job.pk]))
+        self.assertEqual(
+            list(self.job.links.values_list("url", flat=True)),
+            ["https://example.com/jobs/1"],
+        )
+
+    def test_job_form_rejects_another_jobs_or_deleted_posting_url(self):
+        DeletedJobPosting.objects.create(
+            url="https://example.com/jobs/gone", original_job_id=999
+        )
+        for url, message in [
+            ("https://example.com/jobs/1", "Another job already has this posting URL."),
+            ("https://example.com/jobs/gone", "This posting belongs to a deleted job."),
+        ]:
+            with self.subTest(url=url):
+                response = self.client.post(
+                    reverse("job_create"),
+                    {
+                        "company": self.company.pk,
+                        "title": "Duplicate",
+                        "posting_url": url,
+                        "status": Job.Status.FOUND,
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, message)
+        self.assertFalse(Job.objects.filter(title="Duplicate").exists())
+
+    def test_priority_toggle_flips_flag_without_touching_updated_at(self):
+        updated_at = self.job.updated_at
+
+        response = self.client.post(
+            reverse("job_toggle_priority", args=[self.job.pk]),
+            {"next": reverse("job_detail", args=[self.job.pk])},
+        )
+        self.assertRedirects(response, reverse("job_detail", args=[self.job.pk]))
+        self.job.refresh_from_db()
+        self.assertTrue(self.job.is_priority)
+        self.assertEqual(self.job.updated_at, updated_at)
+
+        response = self.client.post(reverse("job_toggle_priority", args=[self.job.pk]))
+        self.assertRedirects(response, reverse("board"))
+        self.job.refresh_from_db()
+        self.assertFalse(self.job.is_priority)
+
+        response = self.client.get(reverse("job_toggle_priority", args=[self.job.pk]))
+        self.assertEqual(response.status_code, 405)
+
+    def test_board_puts_priority_jobs_first(self):
+        def at(month, day):
+            return timezone.make_aware(datetime(2026, month, day, 12))
+
+        starred = self.create_job("Starred old", "https://example.com/jobs/2")
+        starred.is_priority = True
+        starred.save()
+        JobStatusHistory.objects.filter(job=starred).update(changed_at=at(1, 1))
+        JobStatusHistory.objects.filter(job=self.job).update(changed_at=at(3, 1))
+
+        response = self.client.get(reverse("board"))
+        found_column = next(
+            column
+            for column in response.context["columns"]
+            if column["key"] == Job.Status.FOUND
+        )
+        self.assertEqual(
+            [job.title for job in found_column["jobs"]], ["Starred old", "Engineer"]
+        )
+        self.assertContains(response, 'class="job-card priority"')
+        self.assertContains(response, 'aria-pressed="true"')
+
     def test_company_form_creates_required_company_link(self):
         response = self.client.post(
             reverse("company_create"),
