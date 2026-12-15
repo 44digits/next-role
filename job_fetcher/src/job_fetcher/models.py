@@ -19,6 +19,10 @@ class JobPosting:
 class PostingPage:
     postings: tuple[JobPosting, ...]
     next_cursor: str | None = None
+    # For adapters that run one search per term: the cursor that starts the
+    # next search, if there is one. The runner counts max_pages per search and
+    # jumps here when a search reaches the limit.
+    next_search_cursor: str | None = None
 
 
 @dataclass(frozen=True)

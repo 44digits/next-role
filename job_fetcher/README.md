@@ -17,11 +17,14 @@ are skipped, while an unknown posting location is included and logged.
 
 Each site specifies an adapter identifier and URL. Optional `search_inputs`
 are passed to that adapter for site-specific fields such as country or location.
-`max_pages` defaults to 2 and caps how many pages are fetched for that site.
-When the cap is reached the site stops there without an error, keeping the
-postings already found, and the run logs `page_limit_reached`. Site adapters
-are Python modules in the project-level `adapters/` directory; each module must
-define a `register(registry)` function. The directory is Git-ignored, so adapter code is
+`max_pages` defaults to 2 and caps how many pages are fetched for each search
+on that site: an adapter that runs one search per search term (such as
+`search_terms: ["GIS", "Geospatial"]`) gets up to `max_pages` pages for every
+term. When a search reaches the cap it stops there without an error, keeping
+the postings already found; the run logs `page_limit_reached` and goes on to
+the site's next search, if any. Site adapters are Python modules in the
+project-level `adapters/` directory; each module must define a
+`register(registry)` function. The directory is Git-ignored, so adapter code is
 local to the working tree and must be copied to each machine that runs the
 fetcher.
 
@@ -182,6 +185,10 @@ nonzero; otherwise it logs `retry_config_written` with the file path.
 
 Implement `SiteAdapter.fetch_page(site, cursor)` in a Python module under
 `adapters/`, then register it with the module's `register(registry)` function.
+An adapter that runs several searches should also set
+`PostingPage.next_search_cursor` to the cursor that starts its next search
+(or leave it `None` on the last search), so the runner can count `max_pages`
+per search and jump there when a search reaches the cap.
 Prefer a site's documented public API/feed; otherwise implement site-specific
 HTML retrieval and parsing. Adapters should raise `SiteScrapeError` for request
 or parsing failures, chained (`raise ... from error`) to the underlying error.

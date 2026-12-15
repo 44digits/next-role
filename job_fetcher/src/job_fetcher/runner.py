@@ -100,8 +100,15 @@ class JobFetcher:
         adapter = self.adapters.resolve(site.adapter)
         cursor = None
         seen_cursors: set[str] = set()
+        # max_pages caps the pages fetched for each search: adapters that run
+        # one search per term report where the next search starts
+        # (next_search_cursor), and the count restarts there.
+        search_pages = 0
+        page_number = 0
 
-        for page_number in range(1, site.max_pages + 1):
+        while True:
+            page_number += 1
+            search_pages += 1
             try:
                 page = adapter.fetch_page(site, cursor)
             except SiteScrapeError:
@@ -135,32 +142,39 @@ class JobFetcher:
                 self._process_posting(company, site, posting, summary, stats)
 
             next_cursor = page.next_cursor
+            next_search = page.next_search_cursor
+            for value, name in ((next_cursor, "next"), (next_search, "next search")):
+                if value is not None and (not isinstance(value, str) or not value):
+                    raise PaginationError(
+                        f"Adapter {site.adapter!r} returned an invalid {name} cursor."
+                    )
+            if next_cursor is not None and next_cursor == next_search:
+                search_pages = 0  # the adapter moved on to its next search
+            elif next_cursor is not None and search_pages >= site.max_pages:
+                # max_pages is a cap, not an error: stop this search after its
+                # last allowed page, keep what was found, and go on to the
+                # next search if there is one.
+                log_event(
+                    self.logger,
+                    logging.INFO,
+                    "page_limit_reached",
+                    run_id=self.run_id,
+                    company=company.name,
+                    adapter=site.adapter,
+                    site_url=site.url,
+                    max_pages=site.max_pages,
+                    phase="fetch",
+                )
+                next_cursor = next_search
+                search_pages = 0
             if next_cursor is None:
                 return
-            if not isinstance(next_cursor, str) or not next_cursor:
-                raise PaginationError(
-                    f"Adapter {site.adapter!r} returned an invalid next cursor."
-                )
             if next_cursor in seen_cursors:
                 raise PaginationError(
                     f"Adapter {site.adapter!r} repeated a pagination cursor."
                 )
             seen_cursors.add(next_cursor)
             cursor = next_cursor
-
-        # max_pages is a cap, not an error: stop this site after its last
-        # allowed page and keep what was found.
-        log_event(
-            self.logger,
-            logging.INFO,
-            "page_limit_reached",
-            run_id=self.run_id,
-            company=company.name,
-            adapter=site.adapter,
-            site_url=site.url,
-            max_pages=site.max_pages,
-            phase="fetch",
-        )
 
     def _process_posting(
         self,

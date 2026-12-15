@@ -297,6 +297,92 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary.retry_sites, [])
         self.assertIn("page_limit_reached", [r.getMessage() for r in logs.records])
 
+    def test_page_limit_counts_pages_per_search(self):
+        class SearchAdapter:
+            """Two searches with three pages each; cursors are "<search>:<page>"."""
+
+            def __init__(self):
+                self.cursors = []
+
+            def fetch_page(self, site, cursor):
+                self.cursors.append(cursor)
+                search, page = map(int, (cursor or "0:1").split(":"))
+                following = "1:1" if search == 0 else None
+                posting = JobPosting(
+                    f"Python {search}-{page}", f"https://jobs.example/{search}/{page}"
+                )
+                next_cursor = f"{search}:{page + 1}" if page < 3 else following
+                return PostingPage(
+                    (posting,), next_cursor=next_cursor, next_search_cursor=following
+                )
+
+        config = site_config(
+            [
+                {
+                    **company("Acme", "search"),
+                    "sites": [
+                        {
+                            "adapter": "search",
+                            "url": "https://acme.example/jobs",
+                            "max_pages": 2,
+                        }
+                    ],
+                }
+            ]
+        )
+        adapter = SearchAdapter()
+        adapters = AdapterRegistry()
+        adapters.register("search", adapter)
+
+        summary = JobFetcher(config, adapters, FakeImporter(), quiet_logger()).run()
+
+        # Each search stops after two pages; the second search still runs.
+        self.assertEqual(adapter.cursors, [None, "0:2", "1:1", "1:2"])
+        self.assertEqual(summary.pages, 4)
+        self.assertEqual(summary.imported, 4)
+        self.assertEqual(summary.failures, 0)
+
+    def test_page_count_restarts_when_adapter_moves_to_next_search(self):
+        config = site_config(
+            [
+                {
+                    **company("Acme", "search"),
+                    "sites": [
+                        {
+                            "adapter": "search",
+                            "url": "https://acme.example/jobs",
+                            "max_pages": 1,
+                        }
+                    ],
+                }
+            ]
+        )
+        # One page per search: the adapter's own next cursor starts each search.
+        adapter = FakeAdapter(
+            [
+                PostingPage((), next_cursor="1", next_search_cursor="1"),
+                PostingPage((), next_cursor="2", next_search_cursor="2"),
+                PostingPage((), next_cursor="9"),
+            ]
+        )
+        adapters = AdapterRegistry()
+        adapters.register("search", adapter)
+
+        summary = JobFetcher(config, adapters, FakeImporter(), quiet_logger()).run()
+
+        self.assertEqual(adapter.cursors, [None, "1", "2"])
+        self.assertEqual(summary.failures, 0)
+
+    def test_invalid_next_search_cursor_is_a_site_failure(self):
+        config = site_config([company("Acme", "bad")])
+        adapter = FakeAdapter([PostingPage((), next_search_cursor="")])
+        adapters = AdapterRegistry()
+        adapters.register("bad", adapter)
+
+        summary = JobFetcher(config, adapters, FakeImporter(), quiet_logger()).run()
+
+        self.assertEqual(summary.failures, 1)
+
     def test_import_error_is_counted_and_later_postings_continue(self):
         config = site_config([company("Acme", "test")])
         adapter = FakeAdapter(
