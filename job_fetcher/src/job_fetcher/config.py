@@ -148,7 +148,7 @@ def _parse_site(value: Any, path: str) -> SiteConfig:
     ):
         raise ConfigurationError(f"{path}.search_inputs must be a JSON object.")
 
-    max_pages = site.get("max_pages", 100)
+    max_pages = site.get("max_pages", 2)
     if isinstance(max_pages, bool) or not isinstance(max_pages, int) or max_pages < 1:
         raise ConfigurationError(f"{path}.max_pages must be a positive integer.")
 

@@ -42,7 +42,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(company.keywords, ("Python", "Django"))
         self.assertEqual(company.locations, ("Remote",))
         self.assertEqual(company.sites[0].search_inputs, {"country": "US"})
-        self.assertEqual(company.sites[0].max_pages, 100)
+        self.assertEqual(company.sites[0].max_pages, 2)
 
     def test_keywords_may_be_omitted_or_empty(self):
         for keywords in (None, []):

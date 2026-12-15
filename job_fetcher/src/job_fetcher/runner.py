@@ -148,8 +148,18 @@ class JobFetcher:
             seen_cursors.add(next_cursor)
             cursor = next_cursor
 
-        raise PaginationError(
-            f"Adapter {site.adapter!r} exceeded its {site.max_pages}-page limit."
+        # max_pages is a cap, not an error: stop this site after its last
+        # allowed page and keep what was found.
+        log_event(
+            self.logger,
+            logging.INFO,
+            "page_limit_reached",
+            run_id=self.run_id,
+            company=company.name,
+            adapter=site.adapter,
+            site_url=site.url,
+            max_pages=site.max_pages,
+            phase="fetch",
         )
 
     def _process_posting(

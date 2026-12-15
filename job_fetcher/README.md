@@ -17,9 +17,11 @@ are skipped, while an unknown posting location is included and logged.
 
 Each site specifies an adapter identifier and URL. Optional `search_inputs`
 are passed to that adapter for site-specific fields such as country or location.
-`max_pages` defaults to 100 and bounds pagination. Site adapters are Python
-modules in the project-level `adapters/` directory; each module must define a
-`register(registry)` function. The directory is Git-ignored, so adapter code is
+`max_pages` defaults to 2 and caps how many pages are fetched for that site.
+When the cap is reached the site stops there without an error, keeping the
+postings already found, and the run logs `page_limit_reached`. Site adapters
+are Python modules in the project-level `adapters/` directory; each module must
+define a `register(registry)` function. The directory is Git-ignored, so adapter code is
 local to the working tree and must be copied to each machine that runs the
 fetcher.
 

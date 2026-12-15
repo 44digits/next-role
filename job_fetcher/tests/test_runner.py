@@ -239,7 +239,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary.failures, 1)
         self.assertEqual(summary.exit_code, 1)
 
-    def test_page_limit_failure_does_not_abort_later_company(self):
+    def test_page_limit_stops_site_without_error_and_keeps_its_postings(self):
         config = site_config(
             [
                 {
@@ -248,14 +248,28 @@ class RunnerTests(unittest.TestCase):
                         {
                             "adapter": "slow",
                             "url": "https://slow.example/jobs",
-                            "max_pages": 1,
+                            "max_pages": 2,
                         }
                     ],
                 },
                 company("Fast Co", "fast"),
             ]
         )
-        slow = FakeAdapter([PostingPage((), next_cursor="1")])
+        slow = FakeAdapter(
+            [
+                PostingPage(
+                    (JobPosting("Python one", "https://slow.example/1"),),
+                    next_cursor="1",
+                ),
+                PostingPage(
+                    (JobPosting("Python two", "https://slow.example/2"),),
+                    next_cursor="2",
+                ),
+                PostingPage(
+                    (JobPosting("Python three", "https://slow.example/3"),),
+                ),
+            ]
+        )
         fast = FakeAdapter(
             [PostingPage((JobPosting("Python engineer", "https://fast.example/1"),))]
         )
@@ -264,11 +278,24 @@ class RunnerTests(unittest.TestCase):
         adapters.register("fast", fast)
         importer = FakeImporter()
 
-        summary = JobFetcher(config, adapters, importer, quiet_logger()).run()
+        with self.assertLogs("test.page_limit", level="INFO") as logs:
+            logger = logging.getLogger("test.page_limit")
+            summary = JobFetcher(config, adapters, importer, logger).run()
 
-        self.assertEqual(summary.failures, 1)
-        self.assertEqual(summary.imported, 1)
-        self.assertEqual(importer.submissions[0][0], "Fast Co")
+        self.assertEqual(slow.cursors, [None, "1"])
+        self.assertEqual(summary.failures, 0)
+        self.assertEqual(summary.exit_code, 0)
+        self.assertEqual(summary.pages, 3)
+        self.assertEqual(
+            [url for _, url in importer.submissions],
+            [
+                "https://slow.example/1",
+                "https://slow.example/2",
+                "https://fast.example/1",
+            ],
+        )
+        self.assertEqual(summary.retry_sites, [])
+        self.assertIn("page_limit_reached", [r.getMessage() for r in logs.records])
 
     def test_import_error_is_counted_and_later_postings_continue(self):
         config = site_config([company("Acme", "test")])
