@@ -585,9 +585,6 @@ def job_link_create(request, pk):
 def job_link_delete(request, pk, link_pk):
     job = get_object_or_404(Job, pk=pk)
     link = get_object_or_404(JobLink, pk=link_pk, job=job)
-    if job.links.count() == 1:
-        messages.error(request, "A job must have at least one link.")
-        return redirect("job_detail", pk=job.pk)
     link.delete()
     messages.success(request, "Job link removed.")
     return redirect("job_detail", pk=job.pk)

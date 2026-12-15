@@ -422,6 +422,17 @@ class TrackerViewTests(TestCase):
         self.assertRedirects(response, reverse("job_detail", args=[self.job.pk]))
         self.assertFalse(self.job.links.filter(label="Job posting").exists())
 
+    def test_removing_a_jobs_only_link_leaves_it_without_links(self):
+        link = self.job.links.get()
+
+        response = self.client.post(
+            reverse("job_link_delete", args=[self.job.pk, link.pk])
+        )
+
+        self.assertRedirects(response, reverse("job_detail", args=[self.job.pk]))
+        self.assertFalse(self.job.links.exists())
+        self.assertTrue(Job.objects.filter(pk=self.job.pk).exists())
+
     def test_job_form_keeps_its_own_posting_url(self):
         response = self.client.post(
             reverse("job_update", args=[self.job.pk]),
